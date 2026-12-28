@@ -1140,6 +1140,32 @@
                     </div>
                 {/if}
 
+                {#if !hideHintsAndSolution && data.problem.learningPatterns?.length}
+                    {#key data.problem.id}
+                        <details class="pattern-hint">
+                            <summary>
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="9" />
+                                    <path d="m15.5 8.5-2 5-5 2 2-5z" />
+                                </svg>
+                                <span class="pattern-hint-title">Algorithm pattern <small>Optional · reveal technique names</small></span>
+                                <span class="pattern-hint-chevron" aria-hidden="true">⌄</span>
+                            </summary>
+                            <div class="pattern-hint-body">
+                                <p>Try identifying the approach first. Open this when you want a learning nudge.</p>
+                                {#each data.problem.learningPatterns as pattern (pattern.id)}
+                                    <div class="pattern-hint-entry">
+                                        <strong>{pattern.label}</strong>
+                                        {#if pattern.cue}<span>{pattern.cue}</span>{/if}
+                                        <a class="explore-pattern" href={'/?pattern=' + encodeURIComponent(pattern.id)} aria-label={'Explore ' + pattern.label + ' pattern'}>
+                                            Explore pattern <span aria-hidden="true">→</span>
+                                        </a>
+                                    </div>
+                                {/each}
+                            </div>
+                        </details>
+                    {/key}
+                {/if}
                 {#if !hideHintsAndSolution && data.problem.hints && data.problem.hints.length}
                     {#each data.problem.hints as hint, i}
                         <div class="hint-item">
@@ -2081,6 +2107,33 @@
     }
 
     /* Hints section */
+    .pattern-hint {
+        margin-top: var(--spacing-3);
+        border: 1px solid var(--color-border);
+        border-left: 3px solid var(--color-primary, #42c882);
+        border-radius: 8px;
+        background: var(--color-surface);
+    }
+    .pattern-hint summary {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 12px;
+        cursor: pointer;
+        list-style: none;
+    }
+    .pattern-hint summary::-webkit-details-marker { display: none; }
+    .pattern-hint summary > svg { color: var(--color-primary, #42c882); flex-shrink: 0; }
+    .pattern-hint-title { display: grid; gap: 2px; font-weight: 650; font-size: .9rem; }
+    .pattern-hint-title small { color: var(--color-text-secondary); font-weight: 400; font-size: .75rem; }
+    .pattern-hint-chevron { margin-left: auto; transition: transform .15s; }
+    .pattern-hint[open] .pattern-hint-chevron { transform: rotate(180deg); }
+    .pattern-hint-body { padding: 0 12px 12px; font-size: .85rem; }
+    .pattern-hint-body p { color: var(--color-text-secondary); margin: 0 0 8px; }
+    .pattern-hint-entry { display: grid; gap: 3px; padding: 8px 10px; border-radius: 6px; background: var(--color-bg); margin-top: 5px; }
+    .pattern-hint-entry span { color: var(--color-text-secondary); }
+    .explore-pattern { justify-self: start; font-size: .8rem; color: var(--color-primary); text-decoration: none; }
+    .explore-pattern:hover { text-decoration: underline; }
     .hint-item {
         margin-top: var(--spacing-3);
         background-color: rgba(255,255,255,0.02);

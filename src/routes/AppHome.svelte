@@ -44,6 +44,8 @@
     import DriveBackupModal from '$lib/components/DriveBackupModal.svelte';
     import { driveState } from '$lib/driveBackup';
     import PracticeDashboard from '$lib/components/PracticeDashboard.svelte';
+    import PatternTracker from '$lib/components/PatternTracker.svelte';
+    import { matchesPattern, patternId, patternLabel } from '$lib/algorithmPatterns';
     import practice, { toggleRevision } from '$lib/stores/practiceStore';
     import DockerSettingsModal from "$lib/components/DockerSettingsModal.svelte";
     import BackgroundImageModal from "$lib/components/BackgroundImageModal.svelte";
@@ -212,12 +214,54 @@
     }
 
     let showBookmarks = false;
+    let showPatterns = false;
+    let activePattern: string | null = null;
+    let patternSet = '*';
+    let patternOrigin: string | null = null;
+    let trackerFocus = '';
+    let lastPatternLink = '';
+    function handlePatternLink(url: URL) {
+        const requested = url.searchParams.get('pattern') ?? '';
+        if (requested === lastPatternLink) return;
+        lastPatternLink = requested;
+        if (!requested) return;
+        trackerFocus = patternId(requested);
+        patternSet = '*';
+        patternOrigin = selectedCourseId ?? '*';
+        showPatterns = true; showBookmarks = false; activePattern = null;
+    }
+    $: if (browser) handlePatternLink($page.url);
+    $: problemSetIds = (data?.problemSetIds ?? {}) as Record<string, string[]>;
+    $: scopedPatternProblems = allProblemsList.filter((p) =>
+        patternSet === '*' ? Boolean(problemSetIds[p.id]?.length) : problemSetIds[p.id]?.includes(patternSet));
+    function openPatterns() {
+        trackerFocus = '';
+        const origin = selectedCourseId ?? '*';
+        if (patternOrigin !== origin) {
+            patternOrigin = origin;
+            let saved: string | null = null;
+            if (browser) {
+                try { saved = localStorage.getItem('pattern-set:' + origin); } catch { /* storage unavailable */ }
+            }
+            patternSet = saved === '*' || courses.some((c) => c.id === saved)
+                ? saved! : courses.some((c) => c.id === origin) ? origin : '*';
+        }
+        showPatterns = true; showBookmarks = false; activePattern = null;
+    }
+    function changePatternSet(id: string) {
+        patternSet = id;
+        if (browser && patternOrigin) {
+            try { localStorage.setItem('pattern-set:' + patternOrigin, id); } catch { /* storage unavailable */ }
+        }
+    }
     $: allProblemsList = ((data?.allProblems ?? selectedCourseProblems ?? []) as Problem[]);
     $: bookmarkedProblems = allProblemsList.filter((p) => $bookmarkStore?.[p.id]);
     $: bookmarkCount = bookmarkedProblems.length;
     // Leave the Bookmarks view once the last bookmark is removed.
     $: if (showBookmarks && bookmarkCount === 0) showBookmarks = false;
-    $: baseProblems = showBookmarks ? bookmarkedProblems : selectedCourseProblems;
+    $: baseProblems = activePattern
+        ? scopedPatternProblems.filter((p) => matchesPattern(p, activePattern!))
+        : showBookmarks ? bookmarkedProblems : selectedCourseProblems;
 
     function toggleBookmark(problemId: string) {
         bookmarkStore.update((prev) => toggleBookmarkId(prev, problemId));
@@ -433,6 +477,7 @@
         id: string;
         title: string;
         difficulty: string;
+        patterns?: string[];
         link?: string;
         category?: string;
         statement?: string;
@@ -568,6 +613,8 @@
     // Persist course selection to localStorage
     function selectCourse(courseId: string) {
         showBookmarks = false;
+        showPatterns = false;
+        activePattern = null;
         if (browser) {
             localStorage.setItem(COURSE_STORAGE_KEY, courseId);
             rememberCourseCookie(courseId);
@@ -669,12 +716,15 @@
         orderMap = m;
     })();
 
+    function problemGroupKey(problem: Problem): string {
+        const category = problem.category?.trim() || 'uncategorized';
+        return activePattern ? patternId(category) || 'uncategorized' : category;
+    }
     // Build groups reactively when data/checkMap changes
     $: (function buildGroups() {
         const map: Record<string, Problem[]> = {};
         for (const p of filteredProblems) {
-            const key =
-                p.category && p.category.trim() ? p.category : "uncategorized";
+            const key = problemGroupKey(p);
             if (!map[key]) map[key] = [];
             map[key].push(p);
         }
@@ -683,13 +733,12 @@
 
         // stats per group
         const stats: Record<string, { done: number; total: number }> = {};
-        for (const [key, arr] of Object.entries(map)) {
-            const total = arr.length;
-            const done = arr.reduce(
-                (acc, p) => acc + (checkMap[p.id] ? 1 : 0),
-                0,
-            );
-            stats[key] = { done, total };
+        for (const key of Object.keys(map)) stats[key] = { done: 0, total: 0 };
+        for (const p of baseProblems) {
+            const key = problemGroupKey(p);
+            if (!stats[key]) continue;
+            stats[key].total++;
+            if (checkMap[p.id]) stats[key].done++;
         }
         groupStats = stats;
     })();
@@ -2541,7 +2590,7 @@
         {#each courses as course}
             <a
                 class="tab"
-                class:active={!showBookmarks && course.id === selectedCourseId}
+                class:active={!showBookmarks && !showPatterns && !activePattern && course.id === selectedCourseId}
                 class:pending={isTabPending(course.id)}
                 class:dragging={draggedCourseId === course.id}
                 class:drop-before={dropTarget?.id === course.id && dropTarget.before && draggedCourseId !== course.id}
@@ -2555,7 +2604,7 @@
                 href={`/?course=${encodeURIComponent(course.id)}`}
                 data-sveltekit-noscroll
                 data-sveltekit-keepfocus
-                aria-current={!showBookmarks && course.id === selectedCourseId ? "page" : undefined}
+                aria-current={!showBookmarks && !showPatterns && !activePattern && course.id === selectedCourseId ? "page" : undefined}
                 aria-disabled={isTabPending(course.id) ? 'true' : undefined}
                 onclick={() => selectCourse(course.id)}
             >{#if isTabPending(course.id)}<span class="tab-spinner" aria-hidden="true"></span>{/if}{course.title}{#if course.source && course.source !== 'bundled'}<span
@@ -2571,10 +2620,26 @@
                 aria-current={showBookmarks ? "page" : undefined}
                 aria-pressed={showBookmarks}
                 title={showBookmarks ? 'Showing bookmarked problems' : `Show bookmarked problems (${bookmarkCount})`}
-                onclick={() => { showBookmarks = true; }}
+                onclick={() => { showBookmarks = true; showPatterns = false; activePattern = null; }}
             >Bookmarks ({bookmarkCount})</button>
         {/if}
+        <button type="button" class="tab" class:active={showPatterns || Boolean(activePattern)}
+            aria-pressed={showPatterns || Boolean(activePattern)}
+            onclick={openPatterns}
+        >Patterns</button>
     </nav>
+    {#if showPatterns}
+        {#key trackerFocus}
+        <PatternTracker problems={scopedPatternProblems} solved={checkMap} initialPattern={trackerFocus}
+            sets={courses} memberships={problemSetIds} selectedSet={patternSet}
+            on:set={(event) => changePatternSet(event.detail)}
+            on:close={() => { showPatterns = false; }}
+            on:select={(event) => {
+                activePattern = event.detail; showPatterns = false; showBookmarks = false;
+                searchQuery = ''; statusFilter = 'all'; difficultyFilter = 'all'; languageFilter = 'all'; quickFilter = 'all';
+            }} />
+        {/key}
+    {:else}
     {#if courses.length === 0 && !showBookmarks}
         <div class="empty-courses" role="status">
             <h2>No problem sets enabled</h2>
@@ -2640,10 +2705,25 @@
                 {/each}
             </div>
         {/if}
-        {#if showBookmarks}
-            <p>Problems you bookmarked for later. Toggle the bookmark icon next to any problem to add or remove it here.</p>
-        {:else}
-            {@html renderMarkdown(courseDescription)}
+        {#if !activePattern && !showBookmarks && courseDescription}
+            <details class="about-set">
+                <summary>About this set</summary>
+                <div class="about-content">{@html renderMarkdown(courseDescription)}</div>
+            </details>
+        {/if}
+        </div>
+        {#if activePattern}
+            <div class="pattern-header-actions">
+                <p>Problems tagged <strong>{patternLabel(activePattern)}</strong> ·
+                    {patternSet === '*' ? 'All sets' : courses.find((c) => c.id === patternSet)?.title ?? 'Selected set'}
+                </p>
+                <button type="button" class="back-patterns-button" onclick={() => { showPatterns = true; activePattern = null; }}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M19 12H5m7 7-7-7 7-7" />
+                    </svg>
+                    Back to patterns
+                </button>
+            </div>
         {/if}
     </div>
 
@@ -2702,9 +2782,10 @@
         const rb = orderMap[b] ?? Number.POSITIVE_INFINITY;
         if (ra !== rb) return ra - rb;
         // fallback stable sort by pretty name
-        return (categoryLabels[a] ?? pretty(a)).localeCompare(categoryLabels[b] ?? pretty(b));
+        return (activePattern ? patternLabel(a) : categoryLabels[a] ?? pretty(a))
+            .localeCompare(activePattern ? patternLabel(b) : categoryLabels[b] ?? pretty(b));
     }) as key}
-        <div class="group" class:stale={isCourseContentStale}>
+        <div class="group" class:stale={isCourseContentStale} class:dense={$practice.compact}>
             <button
                 class="group-header {isGroupOpenMap[key] ? 'open' : ''}"
                 onclick={() => toggleGroup(key)}
@@ -2714,7 +2795,7 @@
                     <span class="chevron"
                         >{isGroupOpenMap[key] ? "▾" : "▸"}</span
                     >
-                    <span class="group-title">{categoryLabels[key] ?? pretty(key)}</span>
+                    <span class="group-title">{activePattern ? patternLabel(key) : categoryLabels[key] ?? pretty(key)}</span>
                 </div>
                 <div class="group-right">
                     <span class="group-count"
@@ -2734,7 +2815,7 @@
 
             {#if isGroupOpenMap[key]}
                 <div class="table-container">
-                    <table class="problem-table">
+                    <table class="problem-table" class:compact={$practice.compact}>
                         <thead>
                             <tr>
                                 <th>
@@ -2819,6 +2900,11 @@
                                             <a href="/problems/{problem.id}">
                                                 {displayTitle(problem)}
                                             </a>
+                                            {#if activePattern}
+                                                {#each problemSetIds[problem.id] ?? [] as setId}
+                                                    <span class="pattern-set-badge">{courses.find((c) => c.id === setId)?.title ?? setId}</span>
+                                                {/each}
+                                            {/if}
                                             {#if problem.link}
                                                 <Tooltip text="Source Link" pos="top">
                                                     <a
@@ -2901,6 +2987,7 @@
             {/if}
         </div>
     {/each}
+    {/if}
 </div>
 
 <style>

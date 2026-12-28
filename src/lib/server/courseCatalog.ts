@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { readDerivedCached, readTextCached } from './textFileCache';
+import { resolvePatterns } from '../algorithmPatterns';
 import { anyPluginForCourse, listDisabledCourses, pluginForCourse, setCourseEnabled } from './plugins';
 
 export type CourseInfo = {
@@ -38,6 +39,7 @@ export type ProblemSummary = {
     difficulty: string;
     link?: string;
     category?: string;
+    patterns?: string[];
     statement?: string;
     /** Course-specific display number (see CourseInfo['problem-numbers']). */
     courseNumber?: number;
@@ -170,7 +172,7 @@ async function readProblemSummary(
     // slow (especially on Windows, where antivirus scans every file open).
     const summary = await readDerivedCached(
         metadataPath,
-        'summary',
+        'summary-patterns-v2',
         (content): Omit<ProblemSummary, 'statement'> | null => {
             try {
                 const metadata: unknown = JSON.parse(content);
@@ -182,7 +184,9 @@ async function readProblemSummary(
                     title: metadata.title,
                     difficulty: metadata.difficulty,
                     link: typeof metadata.link === 'string' ? metadata.link : undefined,
-                    category: typeof metadata.category === 'string' ? metadata.category : undefined
+                    category: typeof metadata.category === 'string' ? metadata.category : undefined,
+                    patterns: Array.isArray(metadata.patterns)
+                        ? metadata.patterns.filter((p): p is string => typeof p === 'string') : undefined
                 };
             } catch {
                 return null;
@@ -282,7 +286,8 @@ export async function loadAllProblemSummaries(
                 includeStatement ? await resolveProblemFile(id, 'statement.md') : undefined
             );
             if (!summary) return null;
-            return id.includes('/') ? { ...summary, id } : summary;
+            const fullId = id.includes('/') ? id : summary.id;
+            return { ...summary, id: fullId, patterns: resolvePatterns(fullId, summary.category, summary.patterns) };
         })
     );
     return loaded.filter((problem): problem is ProblemSummary => problem !== null);

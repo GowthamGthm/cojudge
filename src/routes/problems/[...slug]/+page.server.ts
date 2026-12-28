@@ -3,6 +3,9 @@ import path from 'path';
 import { error } from '@sveltejs/kit';
 import { ensureUserContentSeeded, getProblemSource, resolveProblemDir } from '$lib/server/contentPaths';
 import { isExamModeEnabled } from '$lib/server/examMode';
+import { learningPatterns } from '$lib/patternLearning';
+import { buildCoursePatternIndex, resolveCoursePatterns } from '$lib/coursePatternTags';
+import { loadAllCourses } from '$lib/server/courseCatalog';
 import type { PageServerLoad } from './$types';
 import { STDIO_PARAM, STDIO_STARTER_CODE, isStdioProblem, loadSamples } from '$lib/server/stdioProblem';
 
@@ -66,6 +69,14 @@ export const load: PageServerLoad = async ({ params }) => {
         if (isExamModeEnabled()) {
             problem.hints = [];
             problem.solution = null;
+        }
+        if (isExamModeEnabled()) {
+            problem.learningPatterns = [];
+        } else {
+            const index = buildCoursePatternIndex(await loadAllCourses());
+            const tags = resolveCoursePatterns(problem.id, problem.category,
+                Array.isArray(problem.patterns) ? problem.patterns.filter((p: unknown) => typeof p === 'string') : undefined, index);
+            problem.learningPatterns = learningPatterns(problem.id, tags);
         }
 
         problem.examples = Array.isArray(problem.examples)
