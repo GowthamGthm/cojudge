@@ -1240,12 +1240,12 @@
                     {runningMessage}
                 </span>
                 <div style="display:flex;align-items:center;gap:8px;margin-right:20px;">
-                    {#if isDebugSupported(language)}
-                        <Tooltip text={localEngine ? "Debugging needs Docker for now" : debugBreakpoints.length === 0 ? "No breakpoint selected" : "Run in Debug mode"}>
+                    {#if $settings.editorDebugging && isDebugSupported(language)}
+                        <Tooltip text={localEngine && language !== 'java' ? "Debugging this language needs Docker" : debugBreakpoints.length === 0 ? "No breakpoint selected" : "Run in Debug mode"}>
                             <button
                                 class="btn btn-debug"
                                 on:click={handleDebugRun}
-                                disabled={localEngine || isLoading || !!debugJobId || debugBreakpoints.length === 0}
+                                disabled={(localEngine && language !== 'java') || isLoading || !!debugJobId || debugBreakpoints.length === 0}
                                 aria-label="Debug"
                             >
                                 Debug

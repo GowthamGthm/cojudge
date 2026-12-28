@@ -2302,12 +2302,12 @@
                         {/if}
                     </span>
                 {/if}
-                {#if !duel && isDebugSupported(language)}
-                    <Tooltip text={localEngine ? "Debugging needs Docker for now" : debugBreakpoints.length === 0 ? "No breakpoint selected" : "Run in Debug mode"}>
+                {#if !duel && $settings.editorDebugging && isDebugSupported(language)}
+                    <Tooltip text={localEngine && language !== 'java' ? "Debugging this language needs Docker" : debugBreakpoints.length === 0 ? "No breakpoint selected" : "Run in Debug mode"}>
                         <button
                             class="btn btn-debug"
                             on:click={handleDebugRun}
-                            disabled={locked || localEngine || isLoading || !!debugJobId || debugBreakpoints.length === 0}
+                            disabled={locked || (localEngine && language !== 'java') || isLoading || !!debugJobId || debugBreakpoints.length === 0}
                             aria-label="Debug"
                         >
                             Debug

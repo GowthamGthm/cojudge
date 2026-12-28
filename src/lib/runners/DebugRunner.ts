@@ -17,6 +17,8 @@ import tar from 'tar-stream';
 import { resolveProblemFile } from "$lib/server/contentPaths";
 import ContainerPool from "./ContainerPool";
 import { JAVA_DEBUG_DRIVER } from "./JavaDebugDriver";
+import { LocalJavaDebug } from './LocalJavaDebug';
+import { LocalWorkspace } from './LocalWorkspace';
 import { CPP_DEBUG_DRIVER } from "./CppDebugDriver";
 import { GO_DEBUG_DRIVER } from "./GoDebugDriver";
 import { CSHARP_DEBUG_SUPPORT, generateCsharpDebugWrapper } from "./CsharpDebugDriver";
@@ -46,7 +48,8 @@ export type DebugState = {
 export type DebugSession = {
     room?: string;
     jobId: string;
-    container: Dockerode.Container;
+    container?: Dockerode.Container;
+    local?: LocalJavaDebug;
     language: string;
     imageUsed: string;
     code: string;
@@ -570,6 +573,27 @@ function registerSession(session: DebugSession): string {
     return session.jobId;
 }
 
+function registerLocalSession(session: DebugSession): string {
+    session.room = guestRoom.getStore();
+    debugSessions.set(session.jobId, session);
+    return session.jobId;
+}
+
+async function sessionState(session: DebugSession) {
+    return session.local ? session.local.state() : readDebugState(session.container!);
+}
+async function sessionCommand(session: DebugSession, action: 'continue' | 'step' | 'stop' | 'set_breakpoints' | 'eval', extra?: Record<string, any>) {
+    if (session.local) return session.local.command(action, extra);
+    return writeDebugCmd(session.container!, action, extra);
+}
+async function sessionWait(session: DebugSession) {
+    return session.local ? session.local.wait() : waitForPause(session.container!);
+}
+async function releaseSession(session: DebugSession) {
+    if (session.local) return session.local.dispose();
+    return ContainerPool.release(session.imageUsed, session.container!);
+}
+
 // Whole-program debug session (Playground, and stdio problems). `stdin` is
 // staged as cojudge_stdin.txt and fed to the debugged program: shell-redirected
 // for the file-command drivers, copied into the VM/target by the Java and Go
@@ -584,6 +608,14 @@ export async function startDebugSession(language: string, code: string, debugLin
         throw new Error(`Debugging is not yet supported for ${language}. Currently supported: ${supported}.`);
     }
 
+    if (language === 'java') {
+        const ws = await LocalWorkspace.forLanguage('java');
+        if (ws) {
+            const local = await LocalJavaDebug.start(ws, { 'Main.java': code }, debugLines, 'Main', 'Main.java', stdin);
+            return registerLocalSession({ jobId, local, imageUsed: '', language, code, breakpoints: debugLines,
+                state: 'running', stateData: { status: 'running' }, runCmd: [], mode: 'playground', createdAt: Date.now() });
+        }
+    }
     const { container, image: imageUsed } = await acquireDebugContainer(image);
 
     let runCmd: string[];
@@ -744,6 +776,40 @@ export async function startProblemDebugSession(problemId: string, language: stri
     const problemPath = await resolveProblemFile(problemId, 'metadata.json');
     const problemContent = await fs.readFile(problemPath, 'utf-8');
     const problemData = JSON.parse(problemContent);
+
+    if (language === 'java') {
+        const ws = await LocalWorkspace.forLanguage('java');
+        if (ws) {
+            const interactive = getInteractive(problemData);
+            const runner = interactive
+                ? generateJavaInteractiveRunner(problemData.functionName, testCases, interactive)
+                : generateJavaRunner(problemData.functionName, problemData.params, testCases, problemData.outputType, problemData.checkGraphClone);
+            const files: Record<string, string> = {
+                'ListNode.java': javaListNodeClass, 'TreeNode.java': javaTreeNodeClass,
+                'GraphNode.java': javaGraphNodeClass, 'Main.java': runner
+            };
+            let sourceFile = 'Solution.java';
+            try {
+                if (interactive) {
+                    const kind = problemData.interactive?.kind ?? 'guess-word';
+                    files[judgeFileForKind(kind, 'java')!] = javaJudgeClass(kind);
+                }
+                if (problemData.classProblem) {
+                    const name = problemData.classProblem.userClassName || 'MedianFinder';
+                    sourceFile = name + '.java';
+                    files[sourceFile] = code;
+                    files['Solution.java'] = generateJavaClassSolution(name, problemData.params, problemData.outputType, extractOperations(testCases, name));
+                } else files['Solution.java'] = code;
+                const local = await LocalJavaDebug.start(ws, files, debugLines, 'Main', sourceFile);
+                return registerLocalSession({ jobId, local, imageUsed: '', language, code, breakpoints: debugLines,
+                    state: 'running', stateData: { status: 'running' }, runCmd: [], mode: 'problem', problemId,
+                    testCases, totalTestCases: testCases.length, createdAt: Date.now() });
+            } catch (error) {
+                await ws.dispose();
+                throw error;
+            }
+        }
+    }
 
     const { container, image: imageUsed } = await acquireDebugContainer(image);
 
@@ -1048,7 +1114,7 @@ export async function startProblemDebugSession(problemId: string, language: stri
 }
 
 async function executeDebugRun(session: DebugSession) {
-    const { container } = session;
+    const container = session.container!;
     try {
         const exec = await container.exec({
             Cmd: session.runCmd,
@@ -1066,7 +1132,7 @@ export async function getDebugState(jobId: string): Promise<DebugState> {
     const session = getDebugSession(jobId);
     if (!session) throw new Error(`Debug session '${jobId}' not found`);
 
-    const state = await readDebugState(session.container);
+    const state = await sessionState(session);
 
     const wasTerminal = session.state === 'completed' || session.state === 'error';
 
@@ -1084,7 +1150,7 @@ export async function getDebugState(jobId: string): Promise<DebugState> {
     }
 
     if (!wasTerminal && (state.status === 'completed' || state.status === 'error' || state.status === 'stopped')) {
-        try { await ContainerPool.release(session.imageUsed, session.container); } catch {}
+        try { await releaseSession(session); } catch {}
     }
 
     return session.stateData;
@@ -1094,7 +1160,7 @@ export async function debugContinue(jobId: string): Promise<DebugState> {
     const session = getDebugSession(jobId);
     if (!session) throw new Error(`Debug session '${jobId}' not found`);
 
-    const currentState = await readDebugState(session.container);
+    const currentState = await sessionState(session);
     if (currentState.status === 'completed' || currentState.status === 'error' || currentState.status === 'stopped') {
         session.state = currentState.status as any;
         session.stateData = decorateState(session, currentState);
@@ -1104,14 +1170,14 @@ export async function debugContinue(jobId: string): Promise<DebugState> {
         return session.stateData;
     }
 
-    await writeDebugCmd(session.container, 'continue');
-    const state = await waitForPause(session.container);
+    await sessionCommand(session, 'continue');
+    const state = await sessionWait(session);
 
     if (state.status === 'paused') {
         session.state = 'paused';
     } else if (state.status === 'completed') {
         session.state = 'completed';
-    } else {
+    } else if (state.status !== 'running') {
         session.state = 'error';
     }
 
@@ -1120,7 +1186,7 @@ export async function debugContinue(jobId: string): Promise<DebugState> {
         await evaluateCompletedResults(session, session.stateData);
     }
     if (state.status === 'completed' || state.status === 'error') {
-        try { await ContainerPool.release(session.imageUsed, session.container); } catch {}
+        try { await releaseSession(session); } catch {}
     }
     return session.stateData;
 }
@@ -1129,25 +1195,25 @@ export async function debugStep(jobId: string): Promise<DebugState> {
     const session = getDebugSession(jobId);
     if (!session) throw new Error(`Debug session '${jobId}' not found`);
 
-    const currentState = await readDebugState(session.container);
+    const currentState = await sessionState(session);
     if (currentState.status === 'completed' || currentState.status === 'error' || currentState.status === 'stopped') {
         session.state = currentState.status as any;
         session.stateData = decorateState(session, currentState);
         if (currentState.status === 'completed') {
             await evaluateCompletedResults(session, session.stateData);
         }
-        try { await ContainerPool.release(session.imageUsed, session.container); } catch {}
+        try { await releaseSession(session); } catch {}
         return session.stateData;
     }
 
-    await writeDebugCmd(session.container, 'step');
-    const state = await waitForPause(session.container);
+    await sessionCommand(session, 'step');
+    const state = await sessionWait(session);
 
     if (state.status === 'paused') {
         session.state = 'paused';
     } else if (state.status === 'completed') {
         session.state = 'completed';
-    } else {
+    } else if (state.status !== 'running') {
         session.state = 'error';
     }
 
@@ -1156,7 +1222,7 @@ export async function debugStep(jobId: string): Promise<DebugState> {
         await evaluateCompletedResults(session, session.stateData);
     }
     if (state.status === 'completed' || state.status === 'error') {
-        try { await ContainerPool.release(session.imageUsed, session.container); } catch {}
+        try { await releaseSession(session); } catch {}
     }
     return session.stateData;
 }
@@ -1169,11 +1235,11 @@ export async function debugStop(jobId: string): Promise<void> {
     console.log(`[debugStop] stack: ${new Error().stack?.split('\n').slice(2, 5).join(' <- ')}`);
 
     try {
-        await writeDebugCmd(session.container, 'stop');
+        await sessionCommand(session, 'stop');
     } catch {}
 
     try {
-        await ContainerPool.release(session.imageUsed, session.container);
+        await releaseSession(session);
     } catch {}
 
     debugSessions.delete(jobId);
@@ -1184,14 +1250,14 @@ export async function debugSetBreakpoints(jobId: string, breakpoints: number[]):
     if (!session) throw new Error(`Debug session '${jobId}' not found`);
 
     session.breakpoints = breakpoints;
-    await writeDebugCmd(session.container, 'set_breakpoints', { breakpoints });
+    await sessionCommand(session, 'set_breakpoints', { breakpoints });
 }
 
 export async function debugEval(jobId: string, variable: string): Promise<{ variable: string; value: string; line?: number }> {
     const session = getDebugSession(jobId);
     if (!session) throw new Error(`Debug session '${jobId}' not found`);
 
-    const state = await readDebugState(session.container);
+    const state = await sessionState(session);
     if (state.status !== 'paused') {
         throw new Error(`Cannot evaluate '${variable}': session is ${state.status} (must be paused at a breakpoint)`);
     }
@@ -1207,12 +1273,13 @@ export async function debugEval(jobId: string, variable: string): Promise<{ vari
 
     // Live evaluation inside the paused container: write an eval command,
     // then poll for the result file the driver writes.
-    await runExec(session.container, ['sh', '-c', `rm -f ${DEBUG_EVAL_RESULT_FILE}; true`]);
-    await writeDebugCmd(session.container, 'eval', { expression: expr });
+    if (session.local) await session.local.clearEval();
+    else await runExec(session.container!, ['sh', '-c', `rm -f ${DEBUG_EVAL_RESULT_FILE}; true`]);
+    await sessionCommand(session, 'eval', { expression: expr });
 
     const start = Date.now();
     while (Date.now() - start < 5000) {
-        const result = await readEvalResult(session.container);
+        const result = session.local ? await session.local.evalResult() : await readEvalResult(session.container!);
         if (result) {
             if (result.error) {
                 const available = Object.keys(vars);

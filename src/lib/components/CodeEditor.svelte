@@ -9,7 +9,7 @@
     export let value = '';
     export let language = 'javascript';
     export let allowDebug = true;
-    $: debugEnabled = allowDebug && isDebugSupported(language);
+    $: debugEnabled = allowDebug && $settings.editorDebugging && isDebugSupported(language);
     export let fontSize: number = 14;
     export let theme: ThemeChoice = 'light';
     export let vimMode: 'off' | 'on' = 'off';
@@ -122,7 +122,7 @@
         const providerLanguage = monacoLangFor(language);
         hoverDisposable = monacoRef.languages.registerHoverProvider(providerLanguage, {
             provideHover: async (model: Monaco.editor.ITextModel, position: Monaco.Position) => {
-                if (!debugJobId || !activeDebugLine || model !== editor?.getModel()) return null;
+                if (!debugEnabled || !debugJobId || !activeDebugLine || model !== editor?.getModel()) return null;
                 if (!canInspectToken(sourceTokens(model)[position.lineNumber - 1] ?? [], position.column - 1)) return null;
                 const word = model.getWordAtPosition(position);
                 if (!word) return null;
@@ -388,8 +388,11 @@
         }
     }
 
-    $: if (editor && monacoRef && language) {
+    $: if (editor && monacoRef && language && debugEnabled) {
         registerDebugHoverProvider();
+    } else if (!debugEnabled) {
+        hoverDisposable?.dispose();
+        hoverDisposable = null;
     }
 
     $: if (editor && typeof vimMode === 'string') {

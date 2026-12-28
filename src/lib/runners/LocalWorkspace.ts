@@ -84,6 +84,18 @@ export class LocalWorkspace {
         return this.spawnIn(path.join(this.dir, file), args, timeoutSec, stdin);
     }
 
+    /** Start a long-lived tool in this workspace, such as the Java debugger. */
+    spawnTool(tool: string, args: string[]) {
+        return spawn(path.join(this.binDir, LocalWorkspace.exeName(tool)), args, {
+            cwd: this.dir, env: this.env, stdio: 'pipe', windowsHide: true,
+            detached: process.platform !== 'win32'
+        });
+    }
+
+    stopProcess(pid: number | undefined) {
+        killTree(pid);
+    }
+
     private spawnIn(exe: string, args: string[], timeoutSec: number, stdin: string): Promise<LocalExecResult> {
         const env = this.env;
         const started = Date.now();
