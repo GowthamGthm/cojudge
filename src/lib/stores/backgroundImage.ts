@@ -108,6 +108,19 @@ async function idb<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => I
     });
 }
 
+export async function readBackgroundBackup(): Promise<string | null> {
+    const value = await idb<unknown>('readonly', (store) => store.get(RECORD_ID));
+    return typeof value === 'string' && value.startsWith('data:image/') ? value : null;
+}
+
+export async function restoreBackgroundBackup(image: string | null): Promise<void> {
+    if (image !== null && (!/^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(image) ||
+        image.length > BACKGROUND_MAX_BYTES * 1.4 + 100)) throw new Error('Invalid background image.');
+    if (image) await idb('readwrite', (store) => store.put(image, RECORD_ID));
+    else await idb('readwrite', (store) => store.delete(RECORD_ID));
+    backgroundImage.update((state) => ({ ...state, image }));
+}
+
 const backgroundImage = writable<BackgroundState>({
     image: null,
     ...(browser

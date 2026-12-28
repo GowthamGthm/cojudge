@@ -8,6 +8,7 @@
 mod backend_host;
 mod cli;
 mod docker_settings;
+mod drive_credentials;
 
 use std::{
     io::Write as _,
@@ -36,7 +37,7 @@ use std::os::windows::process::CommandExt;
 use oauth2::{
     basic::BasicClient, reqwest, url::Url, AuthType, AuthUrl, AuthorizationCode, ClientId,
     ClientSecret, CsrfToken, PkceCodeChallenge, RedirectUrl, RequestTokenError, Scope,
-    TokenResponse, TokenUrl,
+    RefreshToken, TokenResponse, TokenUrl,
 };
 #[cfg(not(target_os = "windows"))]
 use tauri::menu::{Menu, MenuItemBuilder, MenuItemKind, PredefinedMenuItem, Submenu};
@@ -599,6 +600,7 @@ fn run_google_oauth(
     app: &tauri::AppHandle,
     client_id: String,
     supplied_client_secret: Option<String>,
+    drive_backup: bool,
 ) -> Result<String, String> {
     let client_id = client_id.trim();
     if client_id.is_empty()
@@ -649,14 +651,20 @@ fn run_google_oauth(
         .set_auth_type(AuthType::RequestBody);
 
     let (pkce_challenge, pkce_verifier) = PkceCodeChallenge::new_random_sha256();
-    let (authorization_url, expected_state) = client
+    let mut authorization = client
         .authorize_url(CsrfToken::new_random)
         .add_scope(Scope::new("openid".to_string()))
         .add_scope(Scope::new("email".to_string()))
         .add_scope(Scope::new("profile".to_string()))
-        .add_extra_param("prompt", "select_account")
-        .set_pkce_challenge(pkce_challenge)
-        .url();
+        .add_extra_param("prompt", if drive_backup { "consent select_account" } else { "select_account" })
+        .set_pkce_challenge(pkce_challenge);
+    if drive_backup {
+        authorization = authorization.add_extra_param("access_type", "offline");
+        authorization = authorization.add_scope(Scope::new(
+            "https://www.googleapis.com/auth/drive.appdata".to_string(),
+        ));
+    }
+    let (authorization_url, expected_state) = authorization.url();
 
     let http_client = reqwest::blocking::ClientBuilder::new()
         .redirect(reqwest::redirect::Policy::none())
@@ -767,7 +775,30 @@ fn run_google_oauth(
         }
     };
 
+    if drive_backup {
+        if let Some(refresh) = token.refresh_token() {
+            drive_credentials::save(client_id, refresh.secret())?;
+        } else if cfg!(windows) {
+            return Err("Google did not return a Drive refresh token. Connect again and grant consent.".into());
+        }
+    }
     Ok(token.access_token().secret().to_owned())
+}
+
+fn resume_drive_token(client_id: &str, secret: Option<String>) -> Result<String, String> {
+    let Some(refresh) = drive_credentials::read(client_id) else { return Ok(String::new()); };
+    let client_secret = google_oauth_client_secret(client_id, secret)?;
+    let client = BasicClient::new(ClientId::new(client_id.to_owned()))
+        .set_client_secret(ClientSecret::new(client_secret))
+        .set_token_uri(TokenUrl::new(GOOGLE_TOKEN_URL.to_string()).expect("valid Google token URL"))
+        .set_auth_type(AuthType::RequestBody);
+    let http = reqwest::blocking::ClientBuilder::new()
+        .redirect(reqwest::redirect::Policy::none()).https_only(true)
+        .timeout(GOOGLE_TOKEN_TIMEOUT).build().map_err(|_| "Could not initialize Google OAuth.".to_string())?;
+    let response = client.exchange_refresh_token(&RefreshToken::new(refresh))
+        .request(&http).map_err(|_| "Drive connection expired. Connect again.".to_string())?;
+    if let Some(refresh) = response.refresh_token() { drive_credentials::save(client_id, refresh.secret())?; }
+    Ok(response.access_token().secret().to_owned())
 }
 
 #[tauri::command]
@@ -775,8 +806,17 @@ async fn google_oauth_access_token(
     app: tauri::AppHandle,
     client_id: String,
     client_secret: Option<String>,
+    drive_backup: Option<bool>,
+    drive_action: Option<String>,
 ) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || run_google_oauth(&app, client_id, client_secret))
+    if let Some(action) = drive_action {
+        return tauri::async_runtime::spawn_blocking(move || match action.as_str() {
+            "resume" => resume_drive_token(&client_id, client_secret),
+            "forget" => { drive_credentials::delete(&client_id); Ok(String::new()) },
+            _ => Err("Invalid Drive action.".to_string()),
+        }).await.map_err(|_| "Drive connection stopped unexpectedly.".to_string())?;
+    }
+    tauri::async_runtime::spawn_blocking(move || run_google_oauth(&app, client_id, client_secret, drive_backup.unwrap_or(false)))
         .await
         .map_err(|_| "Google sign-in stopped unexpectedly.".to_string())?
 }

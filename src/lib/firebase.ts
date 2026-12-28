@@ -98,7 +98,7 @@ function loadGoogleIdentityServices(): Promise<void> {
 	return googleIdentityScript!;
 }
 
-function requestGoogleWebAccessToken(clientId: string): Promise<string> {
+function requestGoogleWebAccessToken(clientId: string, driveBackup = false): Promise<string> {
 	const google = getGoogleIdentityApi();
 	if (!google) {
 		void loadGoogleIdentityServices().catch(() => undefined);
@@ -119,7 +119,7 @@ function requestGoogleWebAccessToken(clientId: string): Promise<string> {
 		);
 		const client = google.accounts.oauth2.initTokenClient({
 			client_id: clientId,
-			scope: 'openid email profile',
+			scope: driveBackup ? 'openid email profile https://www.googleapis.com/auth/drive.appdata' : 'openid email profile',
 			callback: (response) => {
 				if (response.access_token) finish(() => resolve(response.access_token!));
 				else {
@@ -133,6 +133,43 @@ function requestGoogleWebAccessToken(clientId: string): Promise<string> {
 			}
 		});
 		client.requestAccessToken({ prompt: 'select_account' });
+	});
+}
+
+// Drive access is requested separately from Firebase sign-in. Tokens remain in memory.
+export async function requestDriveAccessToken(): Promise<string> {
+	if (isDesktopRuntime()) {
+		const settings = getFirebaseSettings();
+		if (!settings.googleDesktopClientId) throw new Error('Configure the Google desktop OAuth client first.');
+		const bridge = (window as Window & {
+			__TAURI_INTERNALS__?: { invoke: <T>(command: string, args: Record<string, unknown>) => Promise<T> }
+		}).__TAURI_INTERNALS__;
+		if (!bridge) throw new Error('The desktop OAuth bridge is unavailable.');
+		return bridge.invoke<string>('google_oauth_access_token', {
+			clientId: settings.googleDesktopClientId,
+			clientSecret: settings.googleDesktopClientSecret || null,
+			driveBackup: true
+		});
+	}
+	if (!googleWebClientId) throw new Error('The Google web OAuth client is not configured.');
+	return requestGoogleWebAccessToken(googleWebClientId, true);
+}
+
+export function preloadDriveSignIn() {
+	if (!isDesktopRuntime() && googleWebClientId) void loadGoogleIdentityServices().catch(() => undefined);
+}
+
+export async function savedDriveAccessToken(action: 'resume' | 'forget'): Promise<string> {
+	if (!isDesktopRuntime()) return '';
+	const settings = getFirebaseSettings();
+	const bridge = (window as Window & {
+		__TAURI_INTERNALS__?: { invoke: <T>(command: string, args: Record<string, unknown>) => Promise<T> }
+	}).__TAURI_INTERNALS__;
+	if (!bridge || !settings.googleDesktopClientId) return '';
+	return bridge.invoke<string>('google_oauth_access_token', {
+		clientId: settings.googleDesktopClientId,
+		clientSecret: settings.googleDesktopClientSecret || null,
+		driveAction: action
 	});
 }
 

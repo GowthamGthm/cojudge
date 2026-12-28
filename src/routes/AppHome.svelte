@@ -41,6 +41,8 @@
     import GameHistoryPopup from "$lib/components/GameHistoryPopup.svelte";
     import gameResultsStore, { type GameResult } from '$lib/stores/gameResultsStore';
     import CloudSyncModal from "$lib/components/CloudSyncModal.svelte";
+    import DriveBackupModal from '$lib/components/DriveBackupModal.svelte';
+    import { driveState } from '$lib/driveBackup';
     import DockerSettingsModal from "$lib/components/DockerSettingsModal.svelte";
     import BackgroundImageModal from "$lib/components/BackgroundImageModal.svelte";
     import backgroundImage from "$lib/stores/backgroundImage";
@@ -147,6 +149,7 @@
     let importNoticeTimer: ReturnType<typeof setTimeout> | undefined;
     let showFirebaseSettings = false;
     let showCloudSettings = false;
+    let showDriveBackup = false;
     let showLoadCode = false;
     let firebaseForm: FirebaseSettings = emptyFirebaseSettings();
     let firebaseSettingsError = '';
@@ -1798,6 +1801,9 @@
                         </span>
                     </button>
                     <div class="dropdown-separator" role="separator"></div>
+                    <button class="dropdown-item" role="menuitem" onclick={() => { showDriveBackup = true; showDropdown = false; }}>
+                        <span class="dropdown-item-content">Google Drive Backup{$driveState.conflict || $driveState.locked ? ' · Action needed' : ''}</span>
+                    </button>
                     <button
                         class="dropdown-item"
                         role="menuitem"
@@ -2369,6 +2375,7 @@
         </div>
     {/if}
     <CloudSyncModal open={showCloudSettings} onClose={closeCloudSettings} />
+    <DriveBackupModal open={showDriveBackup} onClose={() => showDriveBackup = false} />
     {#if showUpdatePrompt && availableAppUpdate}
         <UpdatePromptModal
             {availableAppUpdate}

@@ -3,6 +3,8 @@
 	import { onMount } from 'svelte';
 	import AppDialog from '$lib/components/AppDialog.svelte';
 	import { startCloudSync, stopCloudSync } from '$lib/cloudSync';
+	import { startDriveBackup } from '$lib/driveBackup';
+	import { preloadDriveSignIn } from '$lib/firebase';
 	import { isDesktopRuntime } from '$lib/firebaseSettings';
 	import favicon from '$lib/assets/favicon.svg';
 	import { themePlugins } from '$lib/themes';
@@ -77,6 +79,12 @@
 		if (location.pathname === '/duel' || location.pathname.startsWith('/duel/')) return;
 		void startCloudSync();
 		return stopCloudSync;
+	});
+
+	onMount(() => {
+		if (location.pathname === '/duel' || location.pathname.startsWith('/duel/')) return;
+		preloadDriveSignIn();
+		return startDriveBackup();
 	});
 
 	onMount(() => {
