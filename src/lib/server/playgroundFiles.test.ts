@@ -58,13 +58,16 @@ describe('playgroundFiles', () => {
 		expect(names.filter((n) => n.endsWith('.tmp'))).toEqual([]);
 		expect(await fs.readFile(path.join(root, 'note.md'), 'utf8')).toBe('v2');
 
-		// Make the target dir read-only so the temp file cannot be created.
-		await fs.chmod(root, 0o555);
+		// Simulate failure when replacing the file, independently of OS permissions.
+		const rename = vi.spyOn(fs, 'rename').mockRejectedValueOnce(new Error('Simulated rename failure'));
 		try {
-			await expect(mod.applyChanges({ upserts: [entry({ fileId: 'f1', content: 'v3' })] })).rejects.toThrow();
+			await expect(mod.applyChanges({ upserts: [entry({ fileId: 'f1', content: 'v3' })] }))
+				.rejects.toThrow('Simulated rename failure');
+			expect(rename).toHaveBeenCalledWith(expect.stringMatching(/\.tmp$/), path.join(root, 'note.md'));
 		} finally {
-			await fs.chmod(root, 0o755);
+			rename.mockRestore();
 		}
+		expect((await fs.readdir(root)).filter((n) => n.endsWith('.tmp'))).toEqual([]);
 		expect(await fs.readFile(path.join(root, 'note.md'), 'utf8')).toBe('v2');
 		expect((await mod.listEntries()).entries[0].content).toBe('v2');
 	});
