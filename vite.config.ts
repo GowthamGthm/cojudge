@@ -12,6 +12,12 @@ const extraAllowedHosts = (process.env.COJUDGE_ALLOWED_HOSTS ?? '')
 	.filter(Boolean);
 
 export default defineConfig({
+    // These Vite entry points load their Wasm assets with Vite's asset hooks.
+    optimizeDeps: {
+        exclude: ['@wasm-fmt/clang-format', '@wasm-fmt/ruff_fmt', '@wasm-fmt/gofmt'],
+        include: ['prettier/standalone', '@prettier/plugin-php/standalone',
+            'prettier/plugins/typescript', 'prettier/plugins/estree', '@dprint/formatter']
+    },
 	plugins: [
 		sveltekit()
 	],

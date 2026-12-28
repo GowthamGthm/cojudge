@@ -1,6 +1,7 @@
 <script lang="ts">
     import settings, { type ThemeChoice } from '$lib/stores/userSettingsStorage';
     import { javaSuggestions } from '$lib/utils/javaSuggestions';
+    import { showAlert } from '$lib/dialogs';
     import type * as Monaco from 'monaco-editor';
     import { BUILTIN_THEME_SPECS, monacoThemeId, themePlugins, type MonacoThemeSpec } from '$lib/themes';
     import { attachVisualCursorFix, configureMonacoVim, createHistoryAwareStatusBar, patchMonacoVimKeyName } from '$lib/utils/vimMode';
@@ -289,6 +290,36 @@
                 wordBasedSuggestions: $settings.editorSuggestions ? 'currentDocument' : 'off',
                 minimap: {
                     enabled: false
+                }
+            });
+            editor.addAction({
+                id: 'cojudge.formatCode',
+                label: 'Format Code',
+                contextMenuGroupId: '1_modification',
+                contextMenuOrder: 1.5,
+                precondition: '!editorReadonly',
+                run: async (instance) => {
+                    const model = instance.getModel();
+                    if (!model || instance.getOption(monaco.editor.EditorOption.readOnly)) return;
+                    const version = model.getVersionId();
+                    try {
+                        const { formatCode } = await import('$lib/utils/formatCode');
+                        const indent = indentationOptions(indentation);
+                        const formatted = await formatCode(model.getValue(), language, indent.tabSize, indent.insertSpaces);
+                        if (formatted === null) {
+                            const action = instance.getAction('editor.action.formatDocument');
+                            if (action?.isSupported()) { await action.run(); return; }
+                            throw new Error('Formatting is unavailable for this editor language.');
+                        }
+                        if (instance.getModel() !== model || model.getVersionId() !== version || formatted === model.getValue()) return;
+                        const view = instance.saveViewState();
+                        instance.pushUndoStop();
+                        instance.executeEdits('cojudge.formatCode', [{ range: model.getFullModelRange(), text: formatted }]);
+                        instance.pushUndoStop();
+                        if (view) instance.restoreViewState(view);
+                    } catch (error) {
+                        void showAlert(error instanceof Error ? error.message : String(error), { title: 'Could not format code' });
+                    }
                 }
             });
             completionDisposable = monaco.languages.registerCompletionItemProvider('java', {
