@@ -14,6 +14,7 @@
     import Tooltip from '$lib/components/Tooltip.svelte';
     import DemoBanner from '$lib/components/DemoBanner.svelte';
     import Whiteboard from '$lib/components/Whiteboard.svelte';
+    import CheatSheet from '$lib/components/CheatSheet.svelte';
     import { WHITEBOARD_FILE_ID } from '$lib/cloudFileChange';
     import { showAlert, showConfirm } from '$lib/dialogs';
     import { consumeForkTransfer } from '$lib/forkTransfer';
@@ -249,6 +250,7 @@
     let code: string;
     let currentViewState: string | null = null;
     let editorComponent: any;
+    let cheatSheetLanguage: string | null = null;
     let debugBreakpoints: number[] = [];
     let activeDebugLine: number | null = null;
     let debugJobId: string | null = null;
@@ -1313,6 +1315,15 @@
                         </svg>
                     </button>
                 </Tooltip>
+                <Tooltip text={"Syntax Cheat Sheet"} pos={"bottom"}>
+                    <button class="icon-button" type="button" title="Syntax Cheat Sheet" aria-label="Syntax Cheat Sheet"
+                        on:click={() => cheatSheetLanguage = language}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 6c-3-2-6-2-9-1v13c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1z"></path>
+                            <path d="M12 6v13"></path>
+                        </svg>
+                    </button>
+                </Tooltip>
                 {#if activeTab?.type !== 'whiteboard'}
                 {#if !isGameMode}
                     <Tooltip text={"Start Game"} pos={"bottom"}>
@@ -1451,6 +1462,9 @@
     {/if}
 
     <CloudSyncModal open={showCloudSettings} onClose={closeCloudSettings} />
+    {#if cheatSheetLanguage !== null}
+        <CheatSheet language={cheatSheetLanguage} on:close={() => cheatSheetLanguage = null} />
+    {/if}
     </div>
 </div>
 

@@ -9,6 +9,7 @@
     import Tooltip from '$lib/components/Tooltip.svelte';
     import WhiteboardIcon from '$lib/components/WhiteboardIcon.svelte';
     import Whiteboard from '$lib/components/Whiteboard.svelte';
+    import CheatSheet from '$lib/components/CheatSheet.svelte';
     import { showAlert, showChoice, showConfirm } from '$lib/dialogs';
     import { MAX_PERSISTED_LOG_CHARS, MAX_PERSISTED_OUTPUT_CHARS, truncateTail } from '$lib/persistLimits';
     import { consumeForkTransfer } from '$lib/forkTransfer';
@@ -379,6 +380,7 @@ echo "hello\\n";`,
     let code: string;
     let currentViewState: string | null = null;
     let editorComponent: any;
+    let cheatSheetLanguage: string | null = null;
     let output: string = '';
     let logs: string = '';
     let lastSharedContent: string | undefined;
@@ -6800,6 +6802,10 @@ echo "hello\\n";`,
     });
 </script>
 
+{#if cheatSheetLanguage !== null}
+    <CheatSheet language={cheatSheetLanguage} on:close={() => cheatSheetLanguage = null} />
+{/if}
+
 <svelte:head>
     <title>{pageTitle}</title>
 </svelte:head>
@@ -6854,6 +6860,15 @@ echo "hello\\n";`,
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="3" y="4" width="18" height="16" rx="2"></rect>
                     <path d="m8 15 6-6 2 2-6 6H8v-2Z"></path>
+                </svg>
+            </button>
+        </Tooltip>
+        <Tooltip text="Syntax Cheat Sheet" pos="right">
+            <button class="activity-icon" type="button" aria-label="Syntax Cheat Sheet"
+                on:click={() => cheatSheetLanguage = language}>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 6c-3-2-6-2-9-1v13c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1z"></path>
+                    <path d="M12 6v13"></path>
                 </svg>
             </button>
         </Tooltip>

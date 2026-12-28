@@ -8,6 +8,8 @@
     import { isDebugSupported } from '$lib/utils/util';
     import { canInspectToken, isBreakpointCandidate, phpHoverVariable, type SourceToken } from '$lib/utils/debugSource';
     import { onMount } from 'svelte';
+    import CheatSheet from './CheatSheet.svelte';
+    import { cheatSheets } from '$lib/cheatSheets';
     export let value = '';
     export let language = 'javascript';
     export let allowDebug = true;
@@ -21,6 +23,7 @@
     export let breakpoints: number[] = [];
     export let activeDebugLine: number | null = null;
     export let debugJobId: string | null = null;
+    let showCheatSheet = false;
     // When set, pasting an image from the clipboard is intercepted and the
     // returned text (e.g. markdown image syntax) is inserted at the cursor.
     // May return a Promise (e.g. when the image is stored asynchronously).
@@ -293,6 +296,13 @@
                 }
             });
             editor.addAction({
+                id: 'cojudge.syntaxCheatSheet',
+                label: 'Syntax Cheat Sheet',
+                contextMenuGroupId: '9_cutcopypaste',
+                contextMenuOrder: 10,
+                run: () => { if (cheatSheets[language]) showCheatSheet = true; }
+            });
+            editor.addAction({
                 id: 'cojudge.formatCode',
                 label: 'Format Code',
                 contextMenuGroupId: '1_modification',
@@ -544,6 +554,9 @@
     <div class="code-editor" bind:this={editorElement} data-language={language} data-debug={debugEnabled}></div>
     <div class="vim-status" class:hidden={vimMode !== 'on'} bind:this={vimStatusElement}></div>
 </div>
+{#if showCheatSheet}
+    <CheatSheet {language} on:close={() => showCheatSheet = false} />
+{/if}
 
 <style>
     .editor-container {
