@@ -27,7 +27,7 @@
     import { onDestroy, onMount, tick } from "svelte";
     import { marked } from "marked";
     import { browser } from '$app/environment';
-    import { goto, invalidateAll } from '$app/navigation';
+    import { goto, invalidate, invalidateAll } from '$app/navigation';
     import { navigating, page } from '$app/stores';
     import Tooltip from "$lib/components/Tooltip.svelte";
     import DemoBanner from "$lib/components/DemoBanner.svelte";
@@ -247,7 +247,7 @@
             statementIndexPending[courseId] = false;
         }
     }
-    $: if (browser && searchQuery.trim() && selectedCourseId) void ensureStatementIndex(selectedCourseId);
+    $: if (browser && searchQuery.trim() && selectedCourseId && !activePattern) void ensureStatementIndex(selectedCourseId);
     $: {
         if (!searchQuery.trim()) {
             filteredProblems = baseProblems;
@@ -309,6 +309,25 @@
     });
 
     let showDropdown = false;
+    let refreshingDashboard = false;
+
+    async function refreshDashboard() {
+        if (refreshingDashboard) return;
+        refreshingDashboard = true;
+        showDropdown = false;
+        try {
+            const response = await fetch('/api/dashboard/refresh', { method: 'POST' });
+            if (!response.ok) throw new Error('Refresh failed');
+            courseCache.clear();
+            optimisticCourseId = null;
+            await invalidate('app:dashboard');
+            showImportNotice('Dashboard refreshed.', false);
+        } catch {
+            showImportNotice('Could not refresh the dashboard. Please try again.', true);
+        } finally {
+            refreshingDashboard = false;
+        }
+    }
     let dropdownRef: HTMLDivElement | null = null;
     let dropdownMenu: HTMLDivElement | null = null;
 
@@ -381,7 +400,7 @@
 
         // Restore last selected course from localStorage if no course param in URL
         const url = new URL(window.location.href);
-        if (!url.searchParams.has('course')) {
+        if (!url.searchParams.has('course') && !url.searchParams.has('pattern')) {
             const saved = localStorage.getItem(COURSE_STORAGE_KEY);
             if (saved) rememberCourseCookie(saved);
             // The server normally picks this course already (cookie); only
@@ -1753,6 +1772,22 @@
                 </a>
             </Tooltip>
         {/if}
+        <Tooltip text={"Refresh dashboard"} pos={"bottom"}>
+            <button
+                type="button"
+                class="btn playground-btn"
+                aria-label="Refresh dashboard"
+                aria-busy={refreshingDashboard || undefined}
+                disabled={refreshingDashboard}
+                onclick={refreshDashboard}
+            >
+                <svg class:refresh-spinning={refreshingDashboard} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display: block; flex-shrink: 0;">
+                    <polyline points="23 4 23 10 17 10"></polyline>
+                    <polyline points="1 20 1 14 7 14"></polyline>
+                    <path d="M3.5 9a9 9 0 0 1 15-3L23 10M1 14l4.5 4a9 9 0 0 0 15-3"></path>
+                </svg>
+            </button>
+        </Tooltip>
         <div class="dropdown-container" bind:this={dropdownRef}>
             <button
                 bind:this={dropdownToggleButton}
@@ -2869,6 +2904,15 @@
 </div>
 
 <style>
+    .refresh-spinning {
+        animation: refresh-spin 1s linear infinite;
+    }
+    @keyframes refresh-spin {
+        to { transform: rotate(360deg); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .refresh-spinning { animation: none; }
+    }
     .container {
         max-width: 1024px;
         margin: 0 auto;
