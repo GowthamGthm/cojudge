@@ -1,5 +1,6 @@
 <script lang="ts">
     import settings, { type ThemeChoice } from '$lib/stores/userSettingsStorage';
+    import { javaSuggestions } from '$lib/utils/javaSuggestions';
     import type * as Monaco from 'monaco-editor';
     import { BUILTIN_THEME_SPECS, monacoThemeId, themePlugins, type MonacoThemeSpec } from '$lib/themes';
     import { attachVisualCursorFix, configureMonacoVim, createHistoryAwareStatusBar, patchMonacoVimKeyName } from '$lib/utils/vimMode';
@@ -34,6 +35,7 @@
     let bpDecos: string[] = [];
     let activeLineDecos: string[] = [];
     let hoverDisposable: Monaco.IDisposable | null = null;
+    let completionDisposable: Monaco.IDisposable | null = null;
     let tokenCache: { model: Monaco.editor.ITextModel; version: number; language: string; lines: SourceToken[][] } | null = null;
 
     function indentationOptions(value: typeof indentation): { tabSize: number; insertSpaces: boolean } {
@@ -282,8 +284,24 @@
                 detectIndentation: false,
                 trimAutoWhitespace: true,
                 autoIndent: 'full',
+                quickSuggestions: $settings.editorSuggestions,
+                suggestOnTriggerCharacters: $settings.editorSuggestions,
+                wordBasedSuggestions: $settings.editorSuggestions ? 'currentDocument' : 'off',
                 minimap: {
                     enabled: false
+                }
+            });
+            completionDisposable = monaco.languages.registerCompletionItemProvider('java', {
+                triggerCharacters: ['.'],
+                provideCompletionItems(model, position) {
+                    if (!$settings.editorSuggestions || model !== editor?.getModel()) return { suggestions: [] };
+                    const word = model.getWordUntilPosition(position);
+                    const range = new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn);
+                    const prefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
+                    const names = javaSuggestions(model.getValue(), prefix);
+                    return { suggestions: names.map(label => ({
+                        label, insertText: label, range, kind: monaco.languages.CompletionItemKind.Text
+                    })) };
                 }
             });
             try {
@@ -376,11 +394,20 @@
                 vimModeInstance.dispose();
             }
             hoverDisposable?.dispose();
+            completionDisposable?.dispose();
             editor?.dispose();
         };
     });
 
     // Update language reactively
+    $: if (editor) {
+        editor.updateOptions({
+            quickSuggestions: $settings.editorSuggestions,
+            suggestOnTriggerCharacters: $settings.editorSuggestions,
+            wordBasedSuggestions: $settings.editorSuggestions ? 'currentDocument' : 'off',
+            inlineSuggest: { enabled: $settings.editorSuggestions }
+        });
+    }
     $: if (editor && monacoRef) {
         const model = editor.getModel();
         if (model) {
