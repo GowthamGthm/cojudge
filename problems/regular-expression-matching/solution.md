@@ -32,3 +32,38 @@ class Solution:
                         dp[i][j] = dp[i][j] or dp[i - 1][j]
         return dp[m][n]
 ```
+
+## Java Solution
+
+```java
+class Solution {
+    public boolean isMatch(String s, String p) {
+        int n = p.length();
+        boolean[] dp = new boolean[n + 1];
+        dp[0] = true;
+        for (int j = 2; j <= n; j++) {
+            if (p.charAt(j - 1) == '*') dp[j] = dp[j - 2];
+        }
+        for (int i = 0; i < s.length(); i++) {
+            boolean diagonal = dp[0];
+            dp[0] = false;
+            for (int j = 1; j <= n; j++) {
+                boolean above = dp[j];
+                char c = p.charAt(j - 1);
+                if (c == '*') {
+                    char previous = p.charAt(j - 2);
+                    dp[j] = dp[j - 2] || (above && (previous == '.' || previous == s.charAt(i)));
+                } else {
+                    dp[j] = diagonal && (c == '.' || c == s.charAt(i));
+                }
+                diagonal = above;
+            }
+        }
+        return dp[n];
+    }
+}
+```
+
+### Java approach and complexity
+
+Update one pattern-length DP row in place. Save the previous diagonal for literal and dot matches, and use the current row two positions back for skipping a starred pair. Time O(mn), auxiliary space O(n), where m is the string length and n is the pattern length.

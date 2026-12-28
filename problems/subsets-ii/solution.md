@@ -31,3 +31,33 @@ class Solution:
         backtrack(0)
         return result
 ```
+
+## Java Solution
+
+```java
+import java.util.*;
+
+class Solution {
+    public int[][] subsetsWithDup(int[] nums) {
+        int[] sorted = nums.clone();
+        Arrays.sort(sorted);
+        List<int[]> result = new ArrayList<>();
+        buildSubsets(sorted, 0, new ArrayList<>(), result);
+        return result.toArray(new int[result.size()][]);
+    }
+
+    private void buildSubsets(int[] nums, int start, List<Integer> current, List<int[]> result) {
+        int[] subset = new int[current.size()];
+        for (int i = 0; i < current.size(); i++) subset[i] = current.get(i);
+        result.add(subset);
+
+        for (int i = start; i < nums.length; i++) {
+            if (i > start && nums[i] == nums[i - 1]) continue;
+            current.add(nums[i]);
+            buildSubsets(nums, i + 1, current, result);
+            current.remove(current.size() - 1);
+        }
+    }
+
+}
+```

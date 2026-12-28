@@ -35,3 +35,33 @@ class Solution:
         backtrack()
         return result
 ```
+
+## Java Solution
+
+```java
+import java.util.*;
+
+class Solution {
+    public int[][] permute(int[] nums) {
+        List<int[]> result = new ArrayList<>();
+        buildPermutations(nums, new boolean[nums.length], new int[nums.length], 0, result);
+        return result.toArray(new int[result.size()][]);
+    }
+
+    private void buildPermutations(int[] nums, boolean[] used, int[] current, int depth,
+                                   List<int[]> result) {
+        if (depth == nums.length) {
+            result.add(current.clone());
+            return;
+        }
+        for (int i = 0; i < nums.length; i++) {
+            if (used[i]) continue;
+            used[i] = true;
+            current[depth] = nums[i];
+            buildPermutations(nums, used, current, depth + 1, result);
+            used[i] = false;
+        }
+    }
+
+}
+```

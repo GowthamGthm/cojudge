@@ -16,3 +16,20 @@ class Solution:
         n = len(nums)
         return (n * (n + 1) // 2) - sum(nums)
 ```
+
+## Java Solution
+
+```java
+class Solution {
+    public int missingNumber(int[] nums) {
+        int n = nums.length;
+        int x = n;
+        for (int i = 0; i < n; i++) {
+            x ^= i;
+            x ^= nums[i];
+        }
+        return x;
+    }
+
+}
+```

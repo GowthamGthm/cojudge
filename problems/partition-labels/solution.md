@@ -26,3 +26,32 @@ class Solution:
                 start = index + 1
         return sizes
 ```
+
+## Java Solution
+
+```java
+import java.util.*;
+
+class Solution {
+    public int[] partitionLabels(String s) {
+        int[] last = new int[26];
+        for (int i = 0; i < s.length(); i++) {
+            last[s.charAt(i) - 'a'] = i;
+        }
+
+        int[] sizes = new int[s.length()];
+        int sizeCount = 0;
+        int start = 0;
+        int end = 0;
+        for (int i = 0; i < s.length(); i++) {
+            end = Math.max(end, last[s.charAt(i) - 'a']);
+            if (i == end) {
+                sizes[sizeCount++] = end - start + 1;
+                start = i + 1;
+            }
+        }
+        return Arrays.copyOf(sizes, sizeCount);
+    }
+
+}
+```

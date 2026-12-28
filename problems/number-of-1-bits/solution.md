@@ -18,3 +18,20 @@ class Solution:
             n >>= 1
         return cnt
 ```
+
+## Java Solution
+
+```java
+class Solution {
+    // Treat input as unsigned for bit counting; Java's int is 32-bit two's complement
+    public int hammingWeight(int n) {
+        int count = 0;
+        while (n != 0) {
+            n &= (n - 1);
+            count++;
+        }
+        return count;
+    }
+
+}
+```

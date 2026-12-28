@@ -36,3 +36,41 @@ class Solution:
         search(0, target)
         return result
 ```
+
+## Java Solution
+
+```java
+import java.util.*;
+
+class Solution {
+    public int[][] combinationSum2(int[] candidates, int target) {
+        int[] values = candidates.clone();
+        Arrays.sort(values);
+        List<int[]> result = new ArrayList<>();
+        search(values, target, 0, new ArrayList<>(), result);
+        return result.toArray(new int[result.size()][]);
+    }
+
+    private void search(int[] candidates, int remaining, int start, List<Integer> current,
+                        List<int[]> result) {
+        if (remaining == 0) {
+            result.add(toArray(current));
+            return;
+        }
+
+        for (int i = start; i < candidates.length && candidates[i] <= remaining; i++) {
+            if (i > start && candidates[i] == candidates[i - 1]) continue;
+            current.add(candidates[i]);
+            search(candidates, remaining - candidates[i], i + 1, current, result);
+            current.remove(current.size() - 1);
+        }
+    }
+
+    private int[] toArray(List<Integer> values) {
+        int[] result = new int[values.size()];
+        for (int i = 0; i < values.size(); i++) result[i] = values.get(i);
+        return result;
+    }
+
+}
+```

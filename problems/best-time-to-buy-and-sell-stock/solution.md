@@ -22,3 +22,21 @@ class Solution:
                 max_profit = p - min_price
         return max_profit
 ```
+
+## Java Solution
+
+```java
+class Solution {
+    public int maxProfit(int[] prices) {
+        int n = prices.length;
+        int minSoFar = prices[0];
+        int ans = 0;
+        for (int i = 1; i < n; i++) {
+            ans = Math.max(ans, prices[i] - minSoFar);
+            minSoFar = Math.min(minSoFar, prices[i]);
+        }
+        return ans;
+    }
+    
+}
+```

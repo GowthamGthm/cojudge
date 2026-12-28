@@ -23,3 +23,21 @@ class Solution:
             two_back, one_back = one_back, cost[i] + min(two_back, one_back)
         return min(two_back, one_back)
 ```
+
+## Java Solution
+
+```java
+class Solution {
+    public int minCostClimbingStairs(int[] cost) {
+        int twoBack = cost[0];
+        int oneBack = cost[1];
+        for (int i = 2; i < cost.length; i++) {
+            int current = cost[i] + Math.min(twoBack, oneBack);
+            twoBack = oneBack;
+            oneBack = current;
+        }
+        return Math.min(twoBack, oneBack);
+    }
+
+}
+```

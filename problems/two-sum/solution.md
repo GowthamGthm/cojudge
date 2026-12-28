@@ -21,3 +21,22 @@ class Solution:
             seen[v] = i
         return []
 ```
+
+## Java Solution
+
+```java
+import java.util.*;
+class Solution {
+    public int[] twoSum(int[] nums, int target) {
+        int n = nums.length;
+        Map<Integer, Integer> mp = new HashMap<>();
+        for (int i = 0; i < n; i++) {
+            int want = target - nums[i];
+            if (mp.containsKey(want)) return new int[] {i, mp.get(want)};
+            mp.put(nums[i], i);
+        }
+        return new int[]{};
+    }
+    
+}
+```

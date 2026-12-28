@@ -17,3 +17,21 @@ class Solution:
     def findKthLargest(self, nums: List[int], k: int) -> int:
         return sorted(nums)[-k]
 ```
+
+## Java Solution
+
+```java
+import java.util.*;
+
+class Solution {
+    public int findKthLargest(int[] nums, int k) {
+        PriorityQueue<Integer> heap = new PriorityQueue<>();
+        for (int value : nums) {
+            heap.offer(value);
+            if (heap.size() > k) heap.poll();
+        }
+        return heap.peek();
+    }
+
+}
+```

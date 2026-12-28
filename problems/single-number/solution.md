@@ -20,3 +20,16 @@ class Solution:
             result ^= value
         return result
 ```
+
+## Java Solution
+
+```java
+class Solution {
+    public int singleNumber(int[] nums) {
+        int result = 0;
+        for (int value : nums) result ^= value;
+        return result;
+    }
+
+}
+```

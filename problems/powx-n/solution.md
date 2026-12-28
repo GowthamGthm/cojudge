@@ -26,3 +26,35 @@ class Solution:
             exponent //= 2
         return format(result, ".17g")
 ```
+
+## Java Solution
+
+```java
+import java.util.regex.Pattern;
+
+class Solution {
+    private static final double ABSOLUTE_TOLERANCE = 1e-320;
+    private static final double RELATIVE_TOLERANCE = 1e-6;
+    private static final Pattern DECIMAL = Pattern.compile(
+        "[+-]?(?:(?:\\d+(?:\\.\\d*)?)|(?:\\.\\d+))(?:[eE][+-]?\\d+)?"
+    );
+
+    public String myPow(String x, int n) {
+        double base = Double.parseDouble(x);
+        long exponent = n;
+        if (exponent < 0) {
+            base = 1.0 / base;
+            exponent = -exponent;
+        }
+
+        double result = 1.0;
+        while (exponent > 0) {
+            if ((exponent & 1L) != 0) result *= base;
+            base *= base;
+            exponent >>= 1;
+        }
+        return Double.toString(result);
+    }
+
+}
+```

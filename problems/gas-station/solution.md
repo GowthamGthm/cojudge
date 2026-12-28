@@ -27,3 +27,28 @@ class Solution:
                 tank = 0
         return -1 if total < 0 else start % len(gas)
 ```
+
+## Java Solution
+
+```java
+class Solution {
+    public int canCompleteCircuit(int[] gas, int[] cost) {
+        if (gas.length == 0) return -1;
+
+        long total = 0;
+        long tank = 0;
+        int start = 0;
+        for (int i = 0; i < gas.length; i++) {
+            long difference = (long) gas[i] - cost[i];
+            total += difference;
+            tank += difference;
+            if (tank < 0) {
+                start = i + 1;
+                tank = 0;
+            }
+        }
+        return total < 0 ? -1 : start % gas.length;
+    }
+
+}
+```

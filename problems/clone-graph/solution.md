@@ -28,3 +28,30 @@ class Solution:
                 m[cur].neighbors.append(m[nb])
         return m[node]
 ```
+
+## Java Solution
+
+```java
+import java.util.*;
+class Solution {
+    public GraphNode cloneGraph(GraphNode node) {
+        if (node == null) return null;
+        Map<GraphNode, GraphNode> map = new HashMap<>();
+        Queue<GraphNode> q = new LinkedList<>();
+        q.add(node);
+        map.put(node, new GraphNode(node.val));
+        while (!q.isEmpty()) {
+            GraphNode cur = q.poll();
+            for (GraphNode neighbor : cur.neighbors) {
+                if (!map.containsKey(neighbor)) {
+                    map.put(neighbor, new GraphNode(neighbor.val));
+                    q.add(neighbor);
+                }
+                map.get(cur).neighbors.add(map.get(neighbor));
+            }
+        }
+        return map.get(node);
+    }
+
+}
+```

@@ -20,3 +20,18 @@ class Solution:
             reach = max(reach, i + n)
         return True
 ```
+
+## Java Solution
+
+```java
+class Solution {
+    public boolean canJump(int[] nums) {
+        int reach = 0;
+        for (int i = 0; i <= reach && i < nums.length; i++) {
+            reach = Math.max(reach, i + nums[i]);
+        }
+        return reach >= nums.length - 1;
+    }
+    
+}
+```

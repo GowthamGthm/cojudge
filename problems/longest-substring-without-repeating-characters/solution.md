@@ -20,3 +20,27 @@ class Solution:
             seen[c] = r
         return res
 ```
+
+## Java Solution
+
+```java
+import java.util.*;
+class Solution {
+    public int lengthOfLongestSubstring(String s) {
+        int n = s.length();
+        int[] last = new int[256];
+        Arrays.fill(last, -1);
+        int left = 0, best = 0;
+        for (int i = 0; i < n; i++) {
+            char c = s.charAt(i);
+            if (last[c] >= left) {
+                left = last[c] + 1;
+            }
+            last[c] = i;
+            best = Math.max(best, i - left + 1);
+        }
+        return best;
+    }
+
+}
+```

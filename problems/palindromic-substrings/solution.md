@@ -22,3 +22,33 @@ class Solution:
                     r += 1
         return cnt
 ```
+
+## Java Solution
+
+```java
+class Solution {
+    public int countSubstrings(String s) {
+        int n = s.length(), count = 0;
+        int[] odd = new int[n], even = new int[n];
+        for (int i = 0, l = 0, r = -1; i < n; i++) {
+            int k = i > r ? 1 : Math.min(odd[l + r - i], r - i + 1);
+            while (i - k >= 0 && i + k < n && s.charAt(i - k) == s.charAt(i + k)) k++;
+            odd[i] = k;
+            count += k;
+            if (i + k - 1 > r) { l = i - k + 1; r = i + k - 1; }
+        }
+        for (int i = 0, l = 0, r = -1; i < n; i++) {
+            int k = i > r ? 0 : Math.min(even[l + r - i + 1], r - i + 1);
+            while (i - k - 1 >= 0 && i + k < n && s.charAt(i - k - 1) == s.charAt(i + k)) k++;
+            even[i] = k;
+            count += k;
+            if (i + k - 1 > r) { l = i - k; r = i + k - 1; }
+        }
+        return count;
+    }
+}
+```
+
+### Java approach and complexity
+
+Manacher’s odd and even radii give the number of palindromes at each center. Sum the radii. Time O(n), auxiliary space O(n). Center expansion uses O(1) auxiliary space with O(n²) worst-case time.

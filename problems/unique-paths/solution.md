@@ -24,3 +24,20 @@ class Solution:
         res &= 0xFFFFFFFF
         return res if res < 0x80000000 else res - 0x100000000
 ```
+
+## Java Solution
+
+```java
+class Solution {
+    public int uniquePaths(int m, int n) {
+        long res = 1;
+        int k = Math.min(m - 1, n - 1);
+        int a = m + n - 2;
+        for (int i = 1; i <= k; i++) {
+            res = res * (a - k + i) / i;
+        }
+        return (int) res;
+    }
+    
+}
+```

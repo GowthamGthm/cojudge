@@ -37,3 +37,20 @@ func GetSum(a int, b int) int {
     return GetSum(sum, carry)
 }
 ```
+
+## Java Solution
+
+```java
+class Solution {
+    // Sum without using + or - using bitwise operations
+    public int getSum(int a, int b) {
+        while (b != 0) {
+            int carry = (a & b) << 1;
+            a = a ^ b;
+            b = carry;
+        }
+        return a;
+    }
+
+}
+```

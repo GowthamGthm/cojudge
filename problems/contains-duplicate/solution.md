@@ -20,3 +20,22 @@ class Solution:
             seen.add(n)
         return False
 ```
+
+## Java Solution
+
+```java
+import java.util.Set;
+import java.util.HashSet;
+class Solution {
+    public boolean containsDuplicate(int[] nums) {
+        int n = nums.length;
+        Set<Integer> s = new HashSet<>();
+        for (int x : nums) {
+            if (s.contains(x)) return true;
+            s.add(x);
+        }
+        return false;
+    }
+    
+}
+```

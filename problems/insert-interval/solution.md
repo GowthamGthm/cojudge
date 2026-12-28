@@ -28,3 +28,31 @@ class Solution:
             i += 1
         return res
 ```
+
+## Java Solution
+
+```java
+import java.util.*;
+class Solution {
+    public int[][] insert(int[][] intervals, int[] newInterval) {
+        List<int[]> res = new ArrayList<>();
+        int i = 0, n = intervals.length;
+        int start = newInterval[0], end = newInterval[1];
+        // add all intervals ending before newInterval starts
+        while (i < n && intervals[i][1] < start) {
+            res.add(intervals[i++]);
+        }
+        // merge all overlapping intervals
+        while (i < n && intervals[i][0] <= end) {
+            start = Math.min(start, intervals[i][0]);
+            end = Math.max(end, intervals[i][1]);
+            i++;
+        }
+        res.add(new int[]{start, end});
+        // add the rest
+        while (i < n) res.add(intervals[i++]);
+        return res.toArray(new int[res.size()][]);
+    }
+
+}
+```

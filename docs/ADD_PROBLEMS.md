@@ -21,6 +21,38 @@ On first start, Cojudge copies (seeds) the repo's bundled `problems/` and `cours
 
 Only `statement.md`, `metadata.json`, `official-tests.json`, and `Marker.java` are required. `solution.md` is optional — if present, a "Reference Solution" button appears in the UI.
 
+To generate missing Java walkthroughs, run
+
+```bash
+node scripts/generate-java-walkthroughs.mjs --dry-run
+node scripts/generate-java-walkthroughs.mjs
+```
+
+The script scans bundled problems and installed plugin problem directories. Use
+`--problems <directory>` to include another problem root. Existing nonempty
+walkthroughs are preserved. For each missing walkthrough, provide
+`walkthrough-notes.json` in the problem directory with `approach`, `time`, and
+`space` strings, or the same fields under `walkthrough` in metadata. The script
+uses `Solution.java` when available and otherwise extracts the reference from
+`Marker.java`, removing `isCorrect`. Review the generated code and notes before
+publishing, especially for standard-input and design problems.
+
+To append Java solutions to existing walkthroughs without replacing their
+Python or other implementations, run
+
+```bash
+node scripts/add-java-walkthroughs.mjs
+node scripts/add-java-walkthroughs.mjs --write
+```
+
+This scans bundled and installed plugin problems. It extracts the Java
+reference, removes the validation method and unused private helpers, and
+preserves `Main` for standard-input problems. Curated optimizations live in
+`scripts/java-optimized-overrides.mjs`. Use `--refresh-overrides` with
+`--write` to refresh previously generated sections for those overrides.
+Run `node scripts/check-java-references.mjs` to compile-check the reference
+extractions with the JDK.
+
 After creating the problem files, register it in `~/cojudge/courses/blind75/courseinfo.json`.
 
 > Problems for the LeetCode 1000 pack (or any other pack) belong in that pack's repo, not here. See [`PLUGINS.md`](PLUGINS.md).

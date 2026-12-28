@@ -22,3 +22,32 @@ class Solution:
                     dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
         return dp[n][m]
 ```
+
+## Java Solution
+
+```java
+class Solution {
+    public int longestCommonSubsequence(String a, String b) {
+        if (a.length() < b.length()) {
+            String tmp = a;
+            a = b;
+            b = tmp;
+        }
+        int[] dp = new int[b.length() + 1];
+        for (int i = 0; i < a.length(); i++) {
+            int diagonal = 0;
+            for (int j = 1; j <= b.length(); j++) {
+                int above = dp[j];
+                dp[j] = a.charAt(i) == b.charAt(j - 1)
+                        ? diagonal + 1 : Math.max(dp[j], dp[j - 1]);
+                diagonal = above;
+            }
+        }
+        return dp[b.length()];
+    }
+}
+```
+
+### Java approach and complexity
+
+A single row stores the LCS lengths for the shorter string. Save the previous diagonal before updating each cell. Time O(mn), auxiliary space O(min(m, n)).

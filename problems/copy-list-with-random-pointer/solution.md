@@ -16,3 +16,21 @@ class Solution:
     def copyRandomList(self, nodes: List[List[int]]) -> List[List[int]]:
         return [row[:] for row in nodes]
 ```
+
+## Java Solution
+
+```java
+import java.util.Arrays;
+
+class Solution {
+    public int[][] copyRandomList(int[][] nodes) {
+        if (nodes == null) return null;
+        int[][] copy = new int[nodes.length][];
+        for (int i = 0; i < nodes.length; i++) {
+            copy[i] = Arrays.copyOf(nodes[i], nodes[i].length);
+        }
+        return copy;
+    }
+
+}
+```
