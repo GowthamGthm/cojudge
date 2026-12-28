@@ -6932,6 +6932,13 @@ echo "hello\\n";`,
                         <option value={false}>Off</option>
                         <option value={true}>On</option>
                     </select>
+                    <label><input type="checkbox" bind:checked={$userSettingsStorage.editorSuggestions} /> Auto-suggestions</label>
+                    <label><input type="checkbox" bind:checked={$userSettingsStorage.editorDebugging} /> Debugging</label>
+                    <label for="java-diagnostics-select">Java compiler messages</label>
+                    <select id="java-diagnostics-select" bind:value={$userSettingsStorage.javaDiagnostics}>
+                        <option value="friendly">Helpful explanations</option>
+                        <option value="raw">Raw javac output</option>
+                    </select>
                 </div>
             {/if}
         </div>

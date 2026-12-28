@@ -60,6 +60,19 @@
                 <option value="4-spaces">4 spaces</option>
                 <option value="tab">Tab</option>
             </select>
+            <label class="toggle-setting">
+                <input type="checkbox" bind:checked={$userSettingsStorage.editorSuggestions} />
+                Auto-suggestions
+            </label>
+            <label class="toggle-setting">
+                <input type="checkbox" bind:checked={$userSettingsStorage.editorDebugging} />
+                Debugging
+            </label>
+            <label for="java-diagnostics-select">Java compiler messages</label>
+            <select id="java-diagnostics-select" bind:value={$userSettingsStorage.javaDiagnostics}>
+                <option value="friendly">Helpful explanations</option>
+                <option value="raw">Raw javac output</option>
+            </select>
         </div>
     {/if}
 </div>
@@ -108,6 +121,7 @@
         font-size: 0.85rem;
         color: var(--color-text-secondary);
     }
+    .toggle-setting { display: flex; align-items: center; gap: 6px; }
     .settings-dropdown select {
         background: var(--color-bg);
         color: var(--color-text);

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { ThemeChoice } from '$lib/stores/userSettingsStorage';
+    import settings, { type ThemeChoice } from '$lib/stores/userSettingsStorage';
     import type * as Monaco from 'monaco-editor';
     import { BUILTIN_THEME_SPECS, monacoThemeId, themePlugins, type MonacoThemeSpec } from '$lib/themes';
     import { attachVisualCursorFix, configureMonacoVim, createHistoryAwareStatusBar, patchMonacoVimKeyName } from '$lib/utils/vimMode';

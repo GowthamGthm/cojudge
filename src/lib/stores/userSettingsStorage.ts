@@ -50,6 +50,9 @@ export interface UserSettings {
     themeBase: ThemeBase;
     vimMode: 'off' | 'on';
     editorIndentation: EditorIndentation;
+    editorSuggestions: boolean;
+    editorDebugging: boolean;
+    javaDiagnostics: 'friendly' | 'raw';
     isSidebarOpen: boolean;
     activePanel: ActivePanel;
     autoHideActivityBar: boolean;
@@ -71,6 +74,9 @@ export const defaultUserSettings: UserSettings = {
     themeBase: 'light',
     vimMode: 'off',
     editorIndentation: '4-spaces',
+    editorSuggestions: true,
+    editorDebugging: true,
+    javaDiagnostics: 'friendly',
     isSidebarOpen: true,
     activePanel: 'explorer',
     autoHideActivityBar: false,
@@ -97,7 +103,10 @@ export function normalizeUserSettings(input: any): UserSettings {
     const validPanels: ActivePanel[] = ['explorer', 'search', null];
     const activePanel = validPanels.includes(input?.activePanel as ActivePanel) ? input.activePanel as ActivePanel : defaultUserSettings.activePanel;
     const autoHideActivityBar = typeof input?.autoHideActivityBar === 'boolean' ? input.autoHideActivityBar : defaultUserSettings.autoHideActivityBar;
-    return { preferredLanguage, playgroundPreferredLanguage, editorFontSize, theme, themeBase, vimMode, editorIndentation, isSidebarOpen, activePanel, autoHideActivityBar };
+    const editorSuggestions = typeof input?.editorSuggestions === 'boolean' ? input.editorSuggestions : true;
+    const editorDebugging = typeof input?.editorDebugging === 'boolean' ? input.editorDebugging : true;
+    const javaDiagnostics = input?.javaDiagnostics === 'raw' ? 'raw' : 'friendly';
+    return { preferredLanguage, playgroundPreferredLanguage, editorFontSize, theme, themeBase, vimMode, editorIndentation, isSidebarOpen, activePanel, autoHideActivityBar, editorSuggestions, editorDebugging, javaDiagnostics };
 }
 
 // Load initial settings from localStorage if available
