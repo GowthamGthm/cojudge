@@ -11,6 +11,8 @@
     import LocalRuntimeLink from "./LocalRuntimeLink.svelte";
     import { isDesktopRuntime } from "$lib/firebaseSettings";
     import { writeProgressStorageItem } from "$lib/progressBackup";
+    import settings from '$lib/stores/userSettingsStorage';
+    import { explainJavaDiagnostics } from '$lib/utils/javaDiagnostics';
 
     export let code: string;
     export let language: ProgrammingLanguage = "java";
@@ -804,7 +806,7 @@
         {:else if debugState && activeTab === "console"}
             <div class="debug-view repl-view">
                 {#if debugState.status === "error" && debugState.error}
-                    <div class="debug-error">{debugState.error}</div>
+                    <div class="debug-error">{language === 'java' ? explainJavaDiagnostics(debugState.error, $settings.javaDiagnostics) : debugState.error}</div>
                 {/if}
                 <div class="debug-header">
                     <span class="debug-status">
@@ -986,7 +988,7 @@
                     <div class="result-item">
                         <span class="result-status error">Error</span>
                         <HoverCopy text={debugState.error}>
-                            <pre class="result-output error">{debugState.error}</pre>
+                            <pre class="result-output error">{language === 'java' ? explainJavaDiagnostics(debugState.error, $settings.javaDiagnostics) : debugState.error}</pre>
                         </HoverCopy>
                     </div>
                 {/if}
@@ -997,7 +999,7 @@
                     <div class="result-item">
                         <span class="result-status error">Error</span>
                         <HoverCopy text={error}>
-                            <pre class="result-output error">{error}</pre>
+                            <pre class="result-output error">{language === 'java' ? explainJavaDiagnostics(error, $settings.javaDiagnostics) : error}</pre>
                         </HoverCopy>
                     </div>
                 {/if}

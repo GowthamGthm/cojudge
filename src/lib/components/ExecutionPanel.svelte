@@ -17,6 +17,8 @@
     import { isDesktopRuntime } from "$lib/firebaseSettings";
     import { isDebugSupported, type ProgrammingLanguage } from "$lib/utils/util";
     import { stripTruncationNote, truncateForDisplay } from "$lib/stdioCompare";
+    import settings from '$lib/stores/userSettingsStorage';
+    import { explainJavaDiagnostics } from '$lib/utils/javaDiagnostics';
     export let problem: any;
     export let duel: { id: string; token: string; draftKey: string; drawing: boolean } | undefined = undefined;
     export let locked = false;
@@ -1642,7 +1644,7 @@
                         {#if activeTestCase.error}
                             <span class="result-status error">Error</span>
                             <HoverCopy text={activeTestCase.error}>
-                                <pre class="result-output error">{activeTestCase.error}</pre>
+                                <pre class="result-output error">{language === 'java' ? explainJavaDiagnostics(activeTestCase.error, $settings.javaDiagnostics) : activeTestCase.error}</pre>
                             </HoverCopy>
                         {:else}
                             <span class="result-status"></span>
@@ -1746,7 +1748,7 @@
                                     <pre class="result-output hint">{getCrashHint(submissionFailure.error)}</pre>
                                 {/if}
                                 <HoverCopy text={submissionFailure.error}>
-                                    <pre class="result-output error">{submissionFailure.error}</pre>
+                                    <pre class="result-output error">{language === 'java' ? explainJavaDiagnostics(submissionFailure.error, $settings.javaDiagnostics) : submissionFailure.error}</pre>
                                 </HoverCopy>
                             {:else}
                                 <span class="result-status"></span>
@@ -1857,7 +1859,7 @@
                     <div class="result-item">
                         <span class="result-status error">Error</span>
                         <HoverCopy text={debugState.error}>
-                            <pre class="result-output error">{debugState.error}</pre>
+                            <pre class="result-output error">{language === 'java' ? explainJavaDiagnostics(debugState.error, $settings.javaDiagnostics) : debugState.error}</pre>
                         </HoverCopy>
                     </div>
                 {/if}
