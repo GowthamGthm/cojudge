@@ -6,7 +6,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('$lib/server/courseCatalog', () => ({
-    loadAllCourses: async () => [{ id: 'course', info: { title: 'Course' } }],
+    loadAllCourses: async () => [{
+        id: 'course',
+        info: { title: 'Course', 'problems-of-category': {} }
+    }],
     loadCoreCourses: async () => [],
     loadAllProblemSummaries: mocks.loadProblems,
     selectCourse: (courses: any[]) => courses[0],
