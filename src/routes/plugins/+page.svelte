@@ -4,6 +4,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { showConfirm } from '$lib/dialogs';
 	import Tooltip from '$lib/components/Tooltip.svelte';
+    import ClearFiltersButton from '$lib/components/ClearFiltersButton.svelte';
 	import userSettingsStorage from '$lib/stores/userSettingsStorage';
 	import { selectTheme, themePlugins } from '$lib/themes';
 	import { get } from 'svelte/store';
@@ -107,6 +108,12 @@
 	// order they were added, so its position stands in for "added" time.
 	let sortOrder = $state<'latest' | 'oldest'>('latest');
 	let pageIndex = $state(0);
+	function clearPluginFilters() {
+		query = '';
+		kindFilter = 'all';
+		sortOrder = 'latest';
+		pageIndex = 0;
+	}
 	const KIND_LABELS = { problems: 'Problem pack', runtime: 'Runtime', theme: 'Theme' } as const;
 
 	function matches(p: { id: string; name: string; description: string; source: string; kind?: string }): boolean {
@@ -804,6 +811,9 @@
 					<option value="theme">Themes</option>
 				</select>
 			</label>
+			{#if query.trim() || kindFilter !== 'all' || sortOrder !== 'latest'}
+				<ClearFiltersButton onClick={clearPluginFilters} />
+			{/if}
 		</div>
 	{/if}
 
@@ -894,7 +904,7 @@
 			{/each}
 		</ul>
 		{#if filtered.length === 0 && (query.trim() || kindFilter !== 'all')}
-			<p class="empty">No plugins match. <button class="link" onclick={() => { query = ''; kindFilter = 'all'; pageIndex = 0; }}>Clear filters</button></p>
+			<p class="empty">No plugins match. <ClearFiltersButton onClick={clearPluginFilters} /></p>
 		{/if}
 		</div>
 	{:else}
@@ -942,7 +952,7 @@
 			{/each}
 		</ul>
 		{#if filtered.length === 0 && (query.trim() || kindFilter !== 'all')}
-			<p class="empty">No plugins match. <button class="link" onclick={() => { query = ''; kindFilter = 'all'; pageIndex = 0; }}>Clear filters</button></p>
+			<p class="empty">No plugins match. <ClearFiltersButton onClick={clearPluginFilters} /></p>
 		{/if}
 		</div>
 	{/if}

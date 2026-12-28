@@ -8,6 +8,7 @@
 
 <script lang="ts">
     import { applyCourseOrder, COURSE_ORDER_STORAGE_KEY, moveCourse, parseCourseOrder } from '$lib/courseOrder';
+    import ClearFiltersButton from '$lib/components/ClearFiltersButton.svelte';
     export let data;
 
     // One-time suggestion for installs that used to ship these packs
@@ -206,6 +207,18 @@
     let historyProblem: { id: string; title: string } | null = null;
 
     let searchQuery = "";
+    type StatusFilter = 'all' | 'solved' | 'unsolved';
+    let statusFilter: StatusFilter = 'all';
+    let difficultyFilter = 'all';
+    let languageFilter = 'all';
+    let quickFilter: 'all' | 'bookmarked' | 'recent' | 'revision' = 'all';
+    const practiceLanguages = ['java', 'cpp', 'python', 'typescript', 'php', 'csharp', 'rust', 'go'];
+    const languageLabels: Record<string, string> = { java: 'Java', cpp: 'C++', python: 'Python', typescript: 'TypeScript', php: 'PHP', csharp: 'C#', rust: 'Rust', go: 'Go' };
+    const statusFilters: { value: StatusFilter; label: string }[] = [
+        { value: 'all', label: 'All' },
+        { value: 'solved', label: 'Solved' },
+        { value: 'unsolved', label: 'Unsolved' }
+    ];
     let searchCollapsedGroups = new Set<string>();
 
     $: if (!searchQuery.trim()) {
@@ -254,6 +267,14 @@
             try { localStorage.setItem('pattern-set:' + patternOrigin, id); } catch { /* storage unavailable */ }
         }
     }
+    function clearAllFilters() {
+        searchQuery = '';
+        difficultyFilter = 'all';
+        languageFilter = 'all';
+        quickFilter = 'all';
+        statusFilter = 'all';
+        if (activePattern) changePatternSet('*');
+    }
     $: allProblemsList = ((data?.allProblems ?? selectedCourseProblems ?? []) as Problem[]);
     $: bookmarkedProblems = allProblemsList.filter((p) => $bookmarkStore?.[p.id]);
     $: bookmarkCount = bookmarkedProblems.length;
@@ -293,12 +314,23 @@
     }
     $: if (browser && searchQuery.trim() && selectedCourseId && !activePattern) void ensureStatementIndex(selectedCourseId);
     $: {
-        if (!searchQuery.trim()) {
+        const query = searchQuery.toLowerCase().trim();
+        if (!query && statusFilter === 'all' && difficultyFilter === 'all' && languageFilter === 'all' && quickFilter === 'all') {
             filteredProblems = baseProblems;
         } else {
-            const query = searchQuery.toLowerCase().trim();
             const statementIndex = statementIndexByCourse[selectedCourseId ?? ''] ?? {};
             filteredProblems = baseProblems.filter((p) => {
+                const solved = checkMap[p.id] === true;
+                if (statusFilter === 'solved' && !solved) return false;
+                if (statusFilter === 'unsolved' && solved) return false;
+                const activity = $practice.problems[p.id];
+                if (difficultyFilter !== 'all' && p.difficulty?.toLowerCase() !== difficultyFilter) return false;
+                if (languageFilter === 'unknown' && (!solved || activity?.languages?.length)) return false;
+                if (languageFilter !== 'all' && languageFilter !== 'unknown' && (!solved || !activity?.languages?.includes(languageFilter))) return false;
+                if (quickFilter === 'bookmarked' && !$bookmarkStore?.[p.id]) return false;
+                if (quickFilter === 'revision' && !activity?.revision) return false;
+                if (quickFilter === 'recent' && (activity?.attempted ?? 0) < Date.now() - 7 * 86400000) return false;
+                if (!query) return true;
                 const titleMatch = (p.title || "").toLowerCase().includes(query);
                 const slugMatch = (p.id || "").toLowerCase().includes(query);
                 const statementMatch = ((p.statement || statementIndex[p.id] || "").toLowerCase().includes(query));
@@ -2677,6 +2709,7 @@
     {/if}
     {#if courses.length > 0 || showBookmarks}
     <div class="intro" class:stale={isCourseContentStale} aria-busy={isCourseContentStale || undefined}>
+        <div class="intro-summary">
         <!-- Overall progress at top of intro -->
         <div class="overall">
             <div class="overall-count" aria-live="polite">
@@ -2728,6 +2761,53 @@
     </div>
 
     <PracticeDashboard problems={baseProblems} allProblems={allProblemsList} solved={checkMap} />
+    <div class="dashboard-tools">
+    <div class="extra-filters">
+        {#if activePattern}
+            <label class="pattern-set-select">Problem set
+                <select value={patternSet} onchange={(event) => changePatternSet(event.currentTarget.value)}>
+                    <option value="*">All sets</option>
+                    {#each courses as course (course.id)}<option value={course.id}>{course.title}</option>{/each}
+                </select>
+            </label>
+        {/if}
+        <label>Difficulty
+            <select bind:value={difficultyFilter}>
+                <option value="all">All difficulties</option>
+                {#each ['easy', 'medium', 'hard'] as difficulty}
+                    <option value={difficulty}>{difficulty[0].toUpperCase() + difficulty.slice(1)}</option>
+                {/each}
+            </select>
+        </label>
+        <label>Solved in
+            <select bind:value={languageFilter}>
+                <option value="all">All languages</option>
+                {#each practiceLanguages as language}
+                    <option value={language}>{languageLabels[language]}</option>
+                {/each}
+                <option value="unknown">Not tracked</option>
+            </select>
+        </label>
+        <label>Activity
+            <select bind:value={quickFilter}>
+                <option value="all">Any</option>
+                <option value="bookmarked">Bookmarked</option>
+                <option value="recent">Last 7 days</option>
+                <option value="revision">Revision</option>
+            </select>
+        </label>
+    </div>
+    <div class="status-filters" role="group" aria-label="Filter problems by status">
+        {#each statusFilters as filter}
+            <button
+                type="button"
+                class:active={statusFilter === filter.value}
+                aria-pressed={statusFilter === filter.value}
+                onclick={() => statusFilter = filter.value}
+            >{filter.label}</button>
+        {/each}
+    </div>
+    <div class="dashboard-search-row">
     <div class="search-container" class:stale={isCourseContentStale}>
         <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="11" cy="11" r="8"></circle>
@@ -2753,6 +2833,13 @@
             </button>
         {/if}
     </div>
+    <ClearFiltersButton onClick={clearAllFilters}
+        disabled={difficultyFilter === 'all' && languageFilter === 'all' && quickFilter === 'all' && statusFilter === 'all' && !searchQuery && (!activePattern || patternSet === '*')} />
+    </div>
+    </div>
+    {#if filteredProblems.length === 0 && (searchQuery.trim() || statusFilter !== 'all' || difficultyFilter !== 'all' || languageFilter !== 'all' || quickFilter !== 'all')}
+        <p class="empty-filter" role="status">No problems match your filters.</p>
+    {/if}
     {/if}
 
     {#if showGamePopup || showDuelPopup}
@@ -3023,14 +3110,11 @@
     /* Intro card */
     .intro {
         position: relative;
-        margin: var(--spacing-3) 0 var(--spacing-4);
-        padding: var(--spacing-4);
+        margin: 8px 0 10px;
+        padding: 8px 12px;
         background: var(--color-surface);
         border: 1px solid var(--color-border, #e5e7eb);
-        border-radius: var(--border-radius-lg);
-        box-shadow:
-            0 6px 20px rgba(0, 0, 0, 0.05),
-            0 1px 3px rgba(0, 0, 0, 0.06);
+        border-radius: 8px;
         color: var(--color-text);
         line-height: 1.65;
         animation: intro-fade 0.35s ease-out both;
@@ -3057,25 +3141,51 @@
         margin: var(--spacing-3) 0;
     }
 
+    .intro-summary {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 16px;
+        line-height: 1.4;
+    }
+    .pattern-header-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .pattern-header-actions p { margin: 5px 0 0; font-size: .9rem; }
+    .back-patterns-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 9px;
+        border: 1px solid var(--color-border);
+        border-radius: 6px;
+        background: var(--color-bg);
+        color: var(--color-text);
+        font-size: .8rem;
+        cursor: pointer;
+    }
+    .back-patterns-button:hover { background: var(--color-surface-hover); }
+    .about-set { margin-left: auto; font-size: .8rem; color: var(--color-text-secondary); }
+    .about-set summary { cursor: pointer; }
+    .about-set[open] { flex: 1 0 100%; margin-left: 0; }
+    .about-content { color: var(--color-text); line-height: 1.55; }
     .overall {
         display: flex;
         align-items: center;
-        gap: var(--spacing-3);
-        margin-bottom: var(--spacing-3);
+        gap: 8px;
+        margin: 0;
     }
     .overall-count {
         font-weight: 700;
         font-size: 1rem;
         color: var(--color-text);
-        min-width: 72px;
-        text-align: center;
+        white-space: nowrap;
+        font-size: .9rem;
     }
     .difficulty-progress {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--spacing-3);
-        margin: calc(-1 * var(--spacing-1)) 0 var(--spacing-3);
-        font-size: 0.85rem;
+        gap: 10px;
+        margin: 0;
+        font-size: .8rem;
         color: var(--color-text);
     }
     .difficulty-stat {
@@ -3092,9 +3202,9 @@
     .difficulty-stat.hard .difficulty-stat-label { color: var(--color-hard); }
     .intro-progressbar {
         position: relative;
-        flex: 1 1 auto;
-        height: 10px;
-        background-color: var(--color-surface, #1118270d);
+        width: 80px;
+        height: 6px;
+        background-color: var(--color-border, #1118270d);
         border-radius: 999px;
         overflow: hidden;
     }
@@ -4418,6 +4528,18 @@
     }
 
     /* Make table rows look like individual items */
+    .problem-table.compact td {
+        padding: 0.25rem 0.65rem;
+    }
+    .group.dense { margin-bottom: 4px; }
+    .group.dense .group-header { padding: 5px 10px; border-radius: 6px; }
+    .group.dense .group-title { font-size: .9rem; }
+    .group.dense .group-count { font-size: .8rem; }
+    .group.dense .progress { width: 72px; height: 5px; }
+    .group.dense .group-right { min-width: 0; }
+    .group.dense .table-container { padding: 3px 6px; margin-top: 3px; }
+    .problem-table.compact { border-spacing: 0; }
+    .problem-table.compact th { padding: 4px 8px; font-size: .75rem; }
     .problem-table td {
         background-color: transparent;
         padding: var(--spacing-3);
@@ -4589,6 +4711,115 @@
         background: linear-gradient(135deg, #9ca3af, #4b5563);
     }
 
+    .dashboard-tools {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 10px;
+        padding: 10px 12px;
+        border: 1px solid var(--color-border);
+        border-radius: 9px;
+        background: var(--color-surface);
+        margin-bottom: 12px;
+    }
+    .dashboard-search-row {
+        order: -1;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex: 0 0 100%;
+        min-width: 0;
+    }
+    .dashboard-tools .search-container {
+        flex: 1 1 0;
+        width: auto;
+        min-width: 0;
+        margin: 0;
+    }
+    .dashboard-tools .extra-filters { display: contents; }
+    .dashboard-tools .search-input {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 9px 34px 9px 36px;
+        font-size: .9rem;
+        background: var(--color-bg);
+    }
+    .dashboard-tools .search-icon { left: 11px; }
+    .dashboard-tools .search-clear { right: 8px; }
+    .pattern-set-select { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--color-text-secondary); }
+    .pattern-set-select select { color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 6px; padding: 4px; }
+    .pattern-set-badge {
+        display: inline-block;
+        margin: 2px 3px;
+        padding: 2px 5px;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        color: var(--color-text-secondary);
+        font-size: .7rem;
+    }
+    .extra-filters {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0;
+    }
+    .extra-filters label {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 0.78rem;
+        color: var(--color-text-secondary);
+    }
+    .extra-filters select {
+        background: var(--color-surface);
+        color: var(--color-text);
+        border: 1px solid var(--color-border);
+        border-radius: var(--border-radius-sm);
+        padding: 5px;
+        font-size: .8rem;
+    }
+    .revision-btn {
+        border: 0;
+        background: transparent;
+        color: var(--color-text-secondary);
+        cursor: pointer;
+        font-size: 1rem;
+        padding: 0.2rem 0.35rem;
+    }
+    .revision-btn.marked { color: var(--color-primary); }
+    .activity-meta { font-size: 0.75rem; color: var(--color-text-secondary); }
+    .status-filters {
+        display: flex;
+        gap: 2px;
+        margin: 0;
+        padding: 2px;
+        border: 1px solid var(--color-border);
+        border-radius: 7px;
+        background: var(--color-surface);
+    }
+    .status-filters button {
+        padding: 4px 8px;
+        border: 1px solid transparent;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--color-text-secondary);
+        font-size: .8rem;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+    .status-filters button.active {
+        border-color: var(--color-primary, #42c882);
+        color: var(--color-text);
+        background: var(--color-surface-hover);
+    }
+    .status-filters button:focus-visible {
+        outline: 2px solid var(--color-primary, #42c882);
+        outline-offset: 2px;
+    }
+    .empty-filter {
+        color: var(--color-text-secondary);
+    }
     .search-container {
         position: relative;
         display: inline-flex;
