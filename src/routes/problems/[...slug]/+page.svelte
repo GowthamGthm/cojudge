@@ -16,6 +16,7 @@
     import DemoBanner from '$lib/components/DemoBanner.svelte';
     import Whiteboard from '$lib/components/Whiteboard.svelte';
     import CheatSheet from '$lib/components/CheatSheet.svelte';
+    import LearningLab from '$lib/components/LearningLab.svelte';
     import { WHITEBOARD_FILE_ID } from '$lib/cloudFileChange';
     import { showAlert, showConfirm } from '$lib/dialogs';
     import { consumeForkTransfer } from '$lib/forkTransfer';
@@ -252,6 +253,7 @@
     let currentViewState: string | null = null;
     let editorComponent: any;
     let cheatSheetLanguage: string | null = null;
+    let learningLabOpen = false;
     let debugBreakpoints: number[] = [];
     let activeDebugLine: number | null = null;
     let debugJobId: string | null = null;
@@ -1357,6 +1359,16 @@
                         </svg>
                     </button>
                 </Tooltip>
+                {#if !hideHintsAndSolution && !$page.data.isExamMode}
+                    <Tooltip text={"Sample Dry Run"} pos={"bottom"}>
+                        <button class="icon-button" type="button" title="Sample Dry Run"
+                            aria-label="Open Sample Dry Run" on:click={() => learningLabOpen = true}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M9 3h6M10 3v7L4 19a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2l-6-9V3M7 16h10" />
+                            </svg>
+                        </button>
+                    </Tooltip>
+                {/if}
                 {#if activeTab?.type !== 'whiteboard'}
                 {#if !isGameMode}
                     <Tooltip text={"Start Game"} pos={"bottom"}>
@@ -1497,6 +1509,11 @@
     <CloudSyncModal open={showCloudSettings} onClose={closeCloudSettings} />
     {#if cheatSheetLanguage !== null}
         <CheatSheet language={cheatSheetLanguage} on:close={() => cheatSheetLanguage = null} />
+    {/if}
+    {#if learningLabOpen}
+        <LearningLab problemId={data.problem.id}
+            examples={data.problem.examples ?? []}
+            on:close={() => learningLabOpen = false} />
     {/if}
     </div>
 </div>
