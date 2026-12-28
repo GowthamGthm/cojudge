@@ -5,6 +5,7 @@
     import ExampleBlocks from '$lib/components/ExampleBlocks.svelte';
     import SaveStatus from '$lib/components/SaveStatus.svelte';
     import ExecutionPanel from '$lib/components/ExecutionPanel.svelte';
+    import PracticeSession from '$lib/components/PracticeSession.svelte';
     import ShareModal from '$lib/components/ShareModal.svelte';
     import CloudSyncModal from '$lib/components/CloudSyncModal.svelte';
     import TabContextMenu from '$lib/components/TabContextMenu.svelte';
@@ -1004,6 +1005,12 @@
         }
     }
 </script>
+
+{#if !isGameMode}
+    {#key data.problem.id}
+        <PracticeSession id={data.problem.id} />
+    {/key}
+{/if}
 
 <svelte:head>
     <title>{data.problem.title} - Cojudge</title>

@@ -43,6 +43,8 @@
     import CloudSyncModal from "$lib/components/CloudSyncModal.svelte";
     import DriveBackupModal from '$lib/components/DriveBackupModal.svelte';
     import { driveState } from '$lib/driveBackup';
+    import PracticeDashboard from '$lib/components/PracticeDashboard.svelte';
+    import practice, { toggleRevision } from '$lib/stores/practiceStore';
     import DockerSettingsModal from "$lib/components/DockerSettingsModal.svelte";
     import BackgroundImageModal from "$lib/components/BackgroundImageModal.svelte";
     import backgroundImage from "$lib/stores/backgroundImage";
@@ -2610,6 +2612,7 @@
         {/if}
     </div>
 
+    <PracticeDashboard problems={baseProblems} allProblems={allProblemsList} solved={checkMap} />
     <div class="search-container" class:stale={isCourseContentStale}>
         <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="11" cy="11" r="8"></circle>
@@ -2806,6 +2809,25 @@
                                                     </svg>
                                                 </button>
                                             </Tooltip>
+                                            <button
+                                                type="button"
+                                                class="revision-btn"
+                                                class:marked={$practice.problems[problem.id]?.revision}
+                                                aria-pressed={Boolean($practice.problems[problem.id]?.revision)}
+                                                aria-label={`Toggle revision for ${problem.title}`}
+                                                title={$practice.problems[problem.id]?.revision ? 'Remove from revision queue' : 'Add to revision queue'}
+                                                onclick={() => toggleRevision(problem.id)}
+                                            >↻</button>
+                                            {#if !$practice.compact && $practice.problems[problem.id]}
+                                                <span class="activity-meta">
+                                                    {#if $practice.problems[problem.id].attempted}
+                                                        Last attempt {new Date($practice.problems[problem.id].attempted!).toLocaleDateString()}
+                                                    {/if}
+                                                    {#if $practice.problems[problem.id].seconds}
+                                                        · {Math.ceil($practice.problems[problem.id].seconds! / 60)} min
+                                                    {/if}
+                                                </span>
+                                            {/if}
                                             {#if problem.source && problem.source !== 'bundled'}
                                                 <span
                                                     class="source-badge {problem.source}"

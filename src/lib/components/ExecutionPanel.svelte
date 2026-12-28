@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { attemptPractice, solvePractice } from '$lib/stores/practiceStore';
     import { onMount, onDestroy, createEventDispatcher, tick } from "svelte";
     import { browser } from "$app/environment";
     import { page } from "$app/stores";
@@ -624,6 +625,7 @@
     }
 
     async function handleRun() {
+        if (!duel && !locked) attemptPractice(problem.id);
         if (locked) return;
         if (debugJobId || debugState) stopDebugging();
         isLoading = true;
@@ -768,6 +770,7 @@
 
     async function handleSubmit() {
         if (locked) return;
+        if (!duel) attemptPractice(problem.id);
         if (debugJobId || debugState) stopDebugging();
         isLoading = true;
         const submitTime = Date.now();
@@ -896,10 +899,10 @@
                     if (body.allAccepted) {
                         status = "accepted";
                         runningMessage = "";
-                        if (!duel) userStore.update((prev) => ({
-                            ...prev,
-                            [problem.id]: true,
-                        }));
+                        if (!duel) {
+                            userStore.update((prev) => ({ ...prev, [problem.id]: true }));
+                            solvePractice(problem.id, language);
+                        }
                         if (gameMode && !gameFinished) {
                             const timeSpent = Math.floor((submitTime - gameStartTime) / 1000);
                             dispatch('gameSubmitSuccess', { runCount: gameRunCount, submitCount: gameSubmitCount, timeSpent });
