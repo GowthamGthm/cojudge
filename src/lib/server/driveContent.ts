@@ -11,6 +11,10 @@ const tracked = new Set(['metadata.json', 'statement.md', 'official-tests.json',
 
 function validName(name: string): boolean {
     const parts = name.split('/');
+    if (parts[0] === 'solution-overrides') {
+        return parts.length === 4 && /^[a-z0-9][a-z0-9_-]*$/i.test(parts[1]) &&
+            /^[a-z0-9][a-z0-9_-]*$/i.test(parts[2]) && parts[3] === 'solution.md';
+    }
     return parts.length >= 3 && (parts[0] === 'problems' || parts[0] === 'courses')
         && parts.every((part) => segment.test(part)) && allowed.test(parts.at(-1)!);
 }
@@ -91,6 +95,8 @@ async function scanDriveContent(): Promise<DriveContent> {
             }
         }
     }
+    try { await visit('solution-overrides'); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     return result;
 }
 
@@ -107,7 +113,7 @@ export function readDriveContent(): Promise<DriveContent> {
         watchedRoot = root;
         try {
             watcher = watch(root, { recursive: true, persistent: false }, (_event, filename) => {
-                if (!filename || /^(problems|courses)(?:[\\/]|$)/i.test(filename.toString())) cached = undefined;
+                if (!filename || /^(problems|courses|solution-overrides)(?:[\\/]|$)/i.test(filename.toString())) cached = undefined;
             });
             watcher.on('error', () => { watcher?.close(); watcher = undefined; cached = undefined; });
         } catch {

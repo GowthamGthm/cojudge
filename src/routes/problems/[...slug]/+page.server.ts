@@ -8,6 +8,8 @@ import { buildCoursePatternIndex, resolveCoursePatterns } from '$lib/coursePatte
 import { loadAllCourses } from '$lib/server/courseCatalog';
 import type { PageServerLoad } from './$types';
 import { STDIO_PARAM, STDIO_STARTER_CODE, isStdioProblem, loadSamples } from '$lib/server/stdioProblem';
+import { enabledPlugins } from '$lib/server/plugins';
+import { readJavaOverride, withJavaOverride } from '../../../../bin/lib/solutionOverrides.js';
 
 export const load: PageServerLoad = async ({ params }) => {
     try {
@@ -60,12 +62,12 @@ export const load: PageServerLoad = async ({ params }) => {
 
         // Load solution.md if present and attach as problem.solution
         const solutionPath = path.join(baseDir, 'solution.md');
-        try {
-            const solutionMd = await fs.readFile(solutionPath, 'utf-8');
-            problem.solution = solutionMd;
-        } catch {
-            problem.solution = null;
-        }
+        let solutionMd: string | null = null;
+        try { solutionMd = await fs.readFile(solutionPath, 'utf-8'); } catch { /* optional */ }
+        const slug = params.slug.split('/').at(-1)!;
+        const plugin = enabledPlugins().find((entry) => path.relative(path.join(entry.problems, slug), baseDir) === '');
+        const saved = plugin ? readJavaOverride(plugin.id, slug) : null;
+        problem.solution = saved ? withJavaOverride(solutionMd, saved) : solutionMd;
 
         // Normalize hints to an array of strings to ensure UI always works consistently
         if (Array.isArray(problem.hints)) {

@@ -29,6 +29,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
+import { preservePluginSolutions } from './solutionOverrides.js';
 import sqliteRuntime from "./runtime-sqlite/cojudge-plugin.json" with { type: "json" };
 
 export const MANIFEST = "cojudge-plugin.json";
@@ -587,6 +588,7 @@ export function uninstall(id) {
   if (!validId(id)) throw new Error(`Invalid plugin id: ${id}`);
   const dir = path.join(getPluginsDir(), id);
   if (!fs.existsSync(dir)) throw new Error(`Plugin '${id}' is not installed`);
+  preservePluginSolutions(id, dir);
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   return { id };
 }
@@ -1078,6 +1080,7 @@ export async function install(src, { log = () => {}, signal, onProgress, recordS
     fs.mkdirSync(pluginsDir, { recursive: true });
     const dest = path.join(pluginsDir, manifest.id);
     const prev = readJson(path.join(dest, STATE));
+    if (fs.existsSync(dest)) preservePluginSolutions(manifest.id, dest);
     fs.rmSync(dest, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     try {
       fs.renameSync(staged, dest);

@@ -72,6 +72,15 @@ Details:
   `COJUDGE_PLUGINS_DIR`). `install.json` records the source, version and
   enabled state.
 - After install, nothing needs the network.
+- Java walkthroughs in installed plugins are preserved before an upgrade,
+  reinstall or uninstall under `~/cojudge/solution-overrides/<plugin-id>/<slug>/solution.md`.
+  The editor uses the saved Java section alongside the current plugin's other
+  sections. These overrides survive plugin removal and are included in Drive
+  backups. Edit the override copy to change the saved Java section. Remove it
+  to use the plugin's Java section again.
+- To preserve existing installed Java walkthroughs immediately, run
+  `node scripts/preserve-plugin-solutions.mjs` from the repository. The script
+  does not overwrite existing overrides or modify plugin files.
 - The catalog URL can be overridden with `COJUDGE_PLUGIN_INDEX` (a URL or a
   local file).
 
