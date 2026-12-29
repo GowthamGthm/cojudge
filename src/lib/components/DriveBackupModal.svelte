@@ -61,7 +61,7 @@
                     <input type="password" bind:value={passphrase} autocomplete="off" placeholder="Enter passphrase to encrypt or unlock" />
                 </label>
                 <p class="hint">Use the same passphrase on each device. Cojudge cannot recover it. Older unencrypted versions remain unencrypted.</p>
-                <button type="button" onclick={connect} disabled={$driveState.busy}>{$driveState.locked ? 'Unlock backup' : 'Connect Google Drive'}</button>
+                <button type="button" onclick={connect} disabled={$driveState.busy}>{$driveState.locked ? 'Unlock backup' : 'Sign in with Google'}</button>
                 {#if $driveState.locked}<button type="button" onclick={disconnectDrive}>Disconnect</button>{/if}
             {:else}
                 <p>Connected as <strong>{$driveState.email}</strong></p>

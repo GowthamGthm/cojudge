@@ -140,7 +140,6 @@ function requestGoogleWebAccessToken(clientId: string, driveBackup = false): Pro
 export async function requestDriveAccessToken(): Promise<string> {
 	if (isDesktopRuntime()) {
 		const settings = getFirebaseSettings();
-		if (!settings.googleDesktopClientId) throw new Error('Configure the Google desktop OAuth client first.');
 		const bridge = (window as Window & {
 			__TAURI_INTERNALS__?: { invoke: <T>(command: string, args: Record<string, unknown>) => Promise<T> }
 		}).__TAURI_INTERNALS__;
@@ -165,7 +164,7 @@ export async function savedDriveAccessToken(action: 'resume' | 'forget'): Promis
 	const bridge = (window as Window & {
 		__TAURI_INTERNALS__?: { invoke: <T>(command: string, args: Record<string, unknown>) => Promise<T> }
 	}).__TAURI_INTERNALS__;
-	if (!bridge || !settings.googleDesktopClientId) return '';
+	if (!bridge) return '';
 	return bridge.invoke<string>('google_oauth_access_token', {
 		clientId: settings.googleDesktopClientId,
 		clientSecret: settings.googleDesktopClientSecret || null,

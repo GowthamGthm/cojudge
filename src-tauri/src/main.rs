@@ -596,6 +596,21 @@ fn google_oauth_client_secret(
     Ok(client_secret.to_string())
 }
 
+fn drive_client_id(requested: &str, bundled: Option<&str>) -> Result<String, String> {
+    let id = if requested.trim().is_empty() {
+        bundled.unwrap_or_default().trim()
+    } else {
+        requested.trim()
+    };
+    if id.is_empty() {
+        return Err("Google Drive sign-in is unavailable in this build. The app needs a Google desktop OAuth client configured by its distributor.".into());
+    }
+    if id.len() > 512 || !id.is_ascii() || !id.ends_with(".apps.googleusercontent.com") {
+        return Err("The Google desktop client ID is invalid.".into());
+    }
+    Ok(id.to_owned())
+}
+
 fn run_google_oauth(
     app: &tauri::AppHandle,
     client_id: String,
@@ -809,6 +824,11 @@ async fn google_oauth_access_token(
     drive_backup: Option<bool>,
     drive_action: Option<String>,
 ) -> Result<String, String> {
+    let client_id = if drive_backup.unwrap_or(false) || drive_action.is_some() {
+        drive_client_id(&client_id, BUNDLED_GOOGLE_DESKTOP_CLIENT_ID)?
+    } else {
+        client_id
+    };
     if let Some(action) = drive_action {
         return tauri::async_runtime::spawn_blocking(move || match action.as_str() {
             "resume" => resume_drive_token(&client_id, client_secret),
@@ -1216,6 +1236,16 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drive_uses_the_bundled_client_when_no_device_override_exists() {
+        let bundled = "123-example.apps.googleusercontent.com";
+        assert_eq!(drive_client_id("", Some(bundled)).unwrap(), bundled);
+        assert_eq!(drive_client_id("456-other.apps.googleusercontent.com", Some(bundled)).unwrap(),
+            "456-other.apps.googleusercontent.com");
+        assert!(drive_client_id("", None).is_err());
+        assert!(drive_client_id("invalid", Some(bundled)).is_err());
+    }
 
     #[test]
     fn duel_links_are_restricted_to_room_urls() {
