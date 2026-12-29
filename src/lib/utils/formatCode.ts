@@ -1,5 +1,9 @@
 export async function formatCode(source: string, language: string, width: number, spaces: boolean): Promise<string | null> {
     switch (language) {
+        case 'sql': {
+            const { format } = await import('sql-formatter');
+            return format(source, { language: 'sqlite', keywordCase: 'upper', tabWidth: width, useTabs: !spaces });
+        }
         case 'java':
         case 'cpp':
         case 'csharp': {

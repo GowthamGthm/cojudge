@@ -77,6 +77,7 @@
 		"@wasm-fmt/ruff_fmt": "^0.17.7",
 		"dockerode": "^5.0.1",
 		"prettier": "^3.10.3",
+		"sql-formatter": "^15.10.1",
 		"tar-stream": "^3.1.7",
 		"turndown": "^7.2.4",
 		"turndown-plugin-gfm": "^1.0.2"
