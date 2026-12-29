@@ -13,6 +13,7 @@ import {
 } from '$lib/server/contentPaths';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { getInstalled, pluginForCourse } from '$lib/server/plugins';
 
 import { isExamModeEnabled } from '$lib/server/examMode';
@@ -99,6 +100,7 @@ type Catalog = Awaited<ReturnType<typeof loadCatalog>>;
 // Separate exam-mode snapshots so a cached normal catalog cannot leak hints.
 const snapshots = new Map<string, Catalog>();
 const pending = new Map<string, Promise<Catalog>>();
+let revision = randomUUID();
 
 function catalogKey() {
     return JSON.stringify([getContentRoot(), isExamModeEnabled()]);
@@ -111,21 +113,40 @@ export function getDashboardCatalog(refresh = false): Promise<Catalog> {
     const inFlight = pending.get(key);
     if (inFlight) return inFlight;
     const examMode = isExamModeEnabled();
+    const startedAtRevision = revision;
     const loading = loadCatalog(examMode).then((catalog) => {
-        snapshots.set(key, catalog);
+        if (revision === startedAtRevision) snapshots.set(key, catalog);
         return catalog;
-    }).finally(() => pending.delete(key));
+    }).finally(() => { if (pending.get(key) === loading) pending.delete(key); });
     pending.set(key, loading);
     return loading;
 }
 
+// Drop both exam-mode snapshots immediately. A load started before the change
+// must never publish its older data after the new load completes.
+export function refreshDashboardAfterContentChange(): Promise<boolean> {
+    revision = randomUUID();
+    snapshots.clear();
+    pending.clear();
+    return getDashboardCatalog(true).then(() => true, (error) => {
+        console.error('Could not refresh the dashboard after a content change', error);
+        return false;
+    });
+}
+
 export async function getDashboardView(courseId: string | null | undefined) {
-    const catalog = await getDashboardCatalog();
+    let currentRevision: string;
+    let catalog: Catalog;
+    do {
+        currentRevision = revision;
+        catalog = await getDashboardCatalog();
+    } while (currentRevision !== revision);
     const selectedCourse = selectCourse(catalog.courses, courseId);
     const problems = selectedCourse
         ? orderProblemsForCourse(selectedCourse.info, catalog.allProblems)
         : [];
     return {
+        dashboardRevision: currentRevision,
         courses: catalog.courseSummaries,
         disabledCourses: catalog.disabledCourses,
         selectedCourseId: selectedCourse?.id ?? null,

@@ -4,6 +4,13 @@
     // home page (opening a problem / playground) and coming back.
     type CourseView = { id: string; info: any; problems: any[] };
     const courseCache = new Map<string, CourseView>();
+    let courseCacheRevision: string | undefined;
+    function updateCourseCacheRevision(revision: string | undefined) {
+        if (revision === courseCacheRevision) return false;
+        courseCache.clear();
+        courseCacheRevision = revision;
+        return true;
+    }
 </script>
 
 <script lang="ts">
@@ -664,6 +671,7 @@
     }
 
     let optimisticCourseId: string | null = null;
+    $: if (updateCourseCacheRevision(data?.dashboardRevision)) optimisticCourseId = null;
     $: if (data?.selectedCourseId) {
         courseCache.set(data.selectedCourseId, {
             id: data.selectedCourseId,

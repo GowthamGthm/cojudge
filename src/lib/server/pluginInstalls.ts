@@ -15,8 +15,9 @@
  * instead of polling a vanished job; it is replaced by the next install.
  */
 import { getInstalled, install, upgrade } from './plugins';
+import { refreshDashboardAfterContentChange } from './dashboardCatalog';
 
-export type PluginInstallPhase = 'resolve' | 'download' | 'verify' | 'extract' | 'stage' | 'installing' | 'prepare' | 'requires' | 'done';
+export type PluginInstallPhase = 'resolve' | 'download' | 'verify' | 'extract' | 'stage' | 'installing' | 'prepare' | 'requires' | 'dashboard' | 'done';
 
 export interface PluginInstallProgress {
 	phase: PluginInstallPhase;
@@ -60,6 +61,7 @@ export interface PluginInstallJob {
 	finishedAt?: number;
 	error?: string;
 	plugin?: PluginInstallPlugin;
+	dashboardRefreshFailed?: boolean;
 }
 
 interface RunningInstall {
@@ -155,6 +157,10 @@ export function startPluginInstall(input: {
 	running.settled = (async (): Promise<PluginInstallJob> => {
 		try {
 			const p = await work;
+			if (p?.kind === 'problems') {
+				job.progress = { phase: 'dashboard' };
+				job.dashboardRefreshFailed = !(await refreshDashboardAfterContentChange());
+			}
 			job.status = 'succeeded';
 			job.progress = { phase: 'done', fraction: 1 };
 			if (p) {

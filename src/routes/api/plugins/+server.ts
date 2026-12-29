@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import {
 	fetchCatalog,
+	getInstalled,
 	getPluginsDir,
 	listInstalled,
 	setEnabled,
@@ -18,6 +19,7 @@ import {
 import { isExamModeEnabled } from '$lib/server/examMode';
 import { loadAllCourses, loadCoreCourses, setCoreCourseEnabled } from '$lib/server/courseCatalog';
 import { personalProblemSet, problemSetGithubSource } from '$lib/problemSetSources';
+import { refreshDashboardAfterContentChange } from '$lib/server/dashboardCatalog';
 
 /** Course ids (bundled blind75/nc150, user courses) — wider than plugin ids. */
 const COURSE_ID_RE = /^[a-z0-9][a-z0-9_-]*$/i;
@@ -104,8 +106,10 @@ export const POST: RequestHandler = async ({ request }) => {
 						{ status: 409 }
 					);
 				}
-				if (action === 'uninstall') return json(uninstall(id));
-				return json({ plugin: setEnabled(id, action === 'enable') });
+				const isProblemSet = getInstalled(id)?.kind === 'problems';
+				const result = action === 'uninstall' ? uninstall(id) : { plugin: setEnabled(id, action === 'enable') };
+				if (isProblemSet) void refreshDashboardAfterContentChange();
+				return json(result);
 			}
 			case 'enableCourse':
 			case 'disableCourse': {
@@ -122,7 +126,9 @@ export const POST: RequestHandler = async ({ request }) => {
 					);
 				}
 				try {
-					return json({ course: await setCoreCourseEnabled(id, action === 'enableCourse') });
+					const course = await setCoreCourseEnabled(id, action === 'enableCourse');
+					void refreshDashboardAfterContentChange();
+					return json({ course });
 				} catch (error) {
 					// Unknown set, or hiding the last visible one: the caller's fault.
 					const message = error instanceof Error ? error.message : 'Could not change the problem set';

@@ -67,6 +67,7 @@
 		startedAt: number;
 		finishedAt?: number;
 		error?: string;
+		dashboardRefreshFailed?: boolean;
 		plugin?: { id: string; name: string; version: string };
 	};
 
@@ -517,7 +518,8 @@
 		cancelling = false;
 		busy = null;
 		if (status === 'succeeded' && job) {
-			showNotice(`${job.action === 'upgrade' ? 'Upgraded' : 'Installed'} ${job.plugin?.name ?? job.label}`);
+			const message = `${job.action === 'upgrade' ? 'Upgraded' : 'Installed'} ${job.plugin?.name ?? job.label}`;
+			showNotice(job.dashboardRefreshFailed ? `${message}. Dashboard refresh failed; use the refresh icon to retry.` : message, !!job.dashboardRefreshFailed);
 		} else if (status === 'failed' && job) {
 			showNotice(job.error ?? 'Install failed', true);
 		} else if (status === 'cancelled') {
@@ -633,6 +635,8 @@
 			}
 			case 'installing':
 				return 'Finishing…';
+			case 'dashboard':
+				return 'Updating dashboard…';
 			case 'prepare':
 				return 'Building C++ standard library (one-time, can take a few minutes)…';
 			case 'requires':

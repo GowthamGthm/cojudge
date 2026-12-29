@@ -55,4 +55,28 @@ describe('dashboard catalog cache', () => {
         expect(exam).not.toBe(previous);
         expect(exam.problemSources).toEqual({});
     });
+
+    it('rebuilds immediately after content changes and changes the client revision', async () => {
+        const { getDashboardView, refreshDashboardAfterContentChange } = await import('./dashboardCatalog');
+        const before = await getDashboardView('course');
+        mocks.loadProblems.mockResolvedValue([{ id: 'new', title: 'New problem' }]);
+        expect(await refreshDashboardAfterContentChange()).toBe(true);
+        const after = await getDashboardView('course');
+        expect(after.dashboardRevision).not.toBe(before.dashboardRevision);
+        expect(after.allProblems.map((p: { id: string }) => p.id)).toEqual(['new']);
+    });
+
+    it('does not publish an older load after a content change', async () => {
+        const { getDashboardCatalog, refreshDashboardAfterContentChange } = await import('./dashboardCatalog');
+        let finishOld!: (value: unknown[]) => void;
+        mocks.loadProblems.mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve; }));
+        const old = getDashboardCatalog(true);
+        await vi.waitFor(() => expect(finishOld).toBeTypeOf('function'));
+        mocks.loadProblems.mockResolvedValue([{ id: 'new', title: 'New problem' }]);
+        await refreshDashboardAfterContentChange();
+        finishOld([{ id: 'old', title: 'Old problem' }]);
+        await old;
+        const current = await getDashboardCatalog();
+        expect(current.allProblems.map((p: { id: string }) => p.id)).toEqual(['new']);
+    });
 });
