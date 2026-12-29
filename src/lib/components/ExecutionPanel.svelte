@@ -12,6 +12,8 @@
     import GameModeTimer from "./GameModeTimer.svelte";
     import DockerSettingsModal from "./DockerSettingsModal.svelte";
     import HoverCopy from "./HoverCopy.svelte";
+    import SqlTable from "./SqlTable.svelte";
+    import SqlTablesDialog from "./SqlTablesDialog.svelte";
     import LocalRuntimeLink from "./LocalRuntimeLink.svelte";
     import { showAlert } from "$lib/dialogs";
     import userStore from "$lib/stores/userStore";
@@ -467,6 +469,13 @@
         }));
     })();
 
+    let tablesDialog: SqlTablesDialog;
+
+    // Set by a run; never part of a saved or copied test case.
+    const RESULT_KEYS = new Set([
+        "output", "error", "logs", "correctAnswer", "isCorrect", "outputTable", "correctTable", "inputTables",
+    ]);
+
     // Persist changes to testCaseResults to the store (only the input fields; exclude output/error)
     $: if (testCaseResults) {
         // Build a snapshot suitable for storing
@@ -476,7 +485,7 @@
             }
             const copy: any = {};
             Object.entries(tc).forEach(([k, v]) => {
-                if (k !== "output" && k !== "error" && k !== "logs")
+                if (!RESULT_KEYS.has(k))
                     copy[k] = v;
             });
             return copy;
@@ -491,13 +500,7 @@
             testCaseResults[testCaseResults.length - 1] || { input: null };
         const newCase: any = {};
         Object.entries(template).forEach(([k, v]) => {
-            if (
-                k !== "output" &&
-                k !== "error" &&
-                k !== "logs" &&
-                k !== "correctAnswer" &&
-                k !== "isCorrect"
-            )
+            if (!RESULT_KEYS.has(k))
                 newCase[k] = v;
         });
         // push default output/error
@@ -524,13 +527,7 @@
         const newCase: any = {};
         const template = submissionFailure.testCase;
         Object.entries(template).forEach(([k, v]) => {
-            if (
-                k !== "output" &&
-                k !== "error" &&
-                k !== "logs" &&
-                k !== "correctAnswer" &&
-                k !== "isCorrect"
-            )
+            if (!RESULT_KEYS.has(k))
                 // Never copy a display-truncation note into a real input
                 // (older servers truncated stdio stdin for display).
                 newCase[k] = typeof v === "string" ? stripTruncationNote(v) : v;
@@ -568,7 +565,7 @@
 
         testCaseResults = testCaseResults.map((tc: any, idx: number) => {
             if (idx !== activeTestCaseIndex) return tc;
-            return { ...tc, [key]: parsed };
+            return { ...tc, [key]: parsed, inputTables: null };
         });
     }
 
@@ -615,7 +612,7 @@
         }
     }
 
-    $: isStdio = problem?.mode === "stdio";
+    $: isStdio = problem?.mode === "stdio" || problem?.mode === "sql";
 
     // A reactive statement to get the currently selected test case
     $: activeTestCase = testCaseResults[activeTestCaseIndex];
@@ -625,8 +622,9 @@
     }
 
     async function handleRun() {
-        if (!duel && !locked) attemptPractice(problem.id);
         if (locked) return;
+        if (language === 'sql' && imageStatus !== 'present') return;
+        if (!duel) attemptPractice(problem.id);
         if (debugJobId || debugState) stopDebugging();
         isLoading = true;
         if (gameMode) gameRunCount++;
@@ -641,6 +639,8 @@
             logs: "",
             error: null,
             correctAnswer: null,
+            outputTable: null,
+            correctTable: null,
         }));
         hasRunOnce = true;
         status = "running";
@@ -657,7 +657,7 @@
             const payloadTestCases = testCaseResults.map((tc: any) => {
                 const copy: any = {};
                 Object.entries(tc).forEach(([k, v]) => {
-                    if (k !== "output" && k !== "error" && k !== "logs")
+                    if (!RESULT_KEYS.has(k))
                         copy[k] = v;
                 });
                 return copy;
@@ -769,6 +769,7 @@
     }
 
     async function handleSubmit() {
+        if (language === 'sql' && imageStatus !== 'present') return;
         if (locked) return;
         if (!duel) attemptPractice(problem.id);
         if (debugJobId || debugState) stopDebugging();
@@ -1191,7 +1192,7 @@
         return testCaseResults.map((tc: any) => {
             const copy: any = {};
             Object.entries(tc).forEach(([k, v]) => {
-                if (k !== "output" && k !== "error" && k !== "logs")
+                if (!RESULT_KEYS.has(k))
                     copy[k] = v;
             });
             return copy;
@@ -1558,7 +1559,13 @@
                         {#each Object.entries(activeTestCase) as [key, value]}
                             {#if problem.params.find((x: any) => x.name === key)}
                                 <label for={key}>{key} =</label>
-                                <HoverCopy text={stringifyForTextarea(value)} label="Copy {key}">
+                                <HoverCopy
+                                    text={stringifyForTextarea(value)}
+                                    label="Copy {key}"
+                                    onView={key === "tables" && problem.tableColumns
+                                        ? () => tablesDialog.show(value, `Case ${activeTestCaseIndex + 1} input`)
+                                        : null}
+                                >
                                     <textarea
                                         id={key}
                                         rows={isStdio ? 6 : 1}
@@ -1618,7 +1625,14 @@
                     <div class="result-item">
                         <div class="case-inputs">
                             {#each Object.entries(activeTestCase) as [key, value]}
-                                {#if problem.params.find((x: any) => x.name === key)}
+                                {#if key === "tables" && activeTestCase.inputTables}
+                                    <span class="result-title">Input</span>
+                                    <HoverCopy text={stringifyForDisplay(value)}>
+                                        {#each activeTestCase.inputTables as table (table.name)}
+                                            <SqlTable {table} name={table.name} />
+                                        {/each}
+                                    </HoverCopy>
+                                {:else if problem.params.find((x: any) => x.name === key)}
                                     <label for={key}>{key} =</label>
                                     <HoverCopy text={stringifyForDisplay( value, )}>
                                         <pre class="result-output">{stringifyForDisplay(
@@ -1652,13 +1666,21 @@
                         {:else}
                             <span class="result-status"></span>
                             <HoverCopy text={activeTestCase.output}>
-                                <pre class="result-output">{activeTestCase.output}</pre>
+                                {#if activeTestCase.outputTable}
+                                    <SqlTable table={activeTestCase.outputTable} />
+                                {:else}
+                                    <pre class="result-output">{activeTestCase.output}</pre>
+                                {/if}
                             </HoverCopy>
                         {/if}
                         {#if activeTestCase.correctAnswer}
                             <span class="result-title">Correct Answer</span>
                             <HoverCopy text={activeTestCase.correctAnswer}>
-                                <pre class="result-output">{activeTestCase.correctAnswer}</pre>
+                                {#if activeTestCase.correctTable}
+                                    <SqlTable table={activeTestCase.correctTable} />
+                                {:else}
+                                    <pre class="result-output">{activeTestCase.correctAnswer}</pre>
+                                {/if}
                             </HoverCopy>
                         {/if}
                     </div>
@@ -1709,7 +1731,13 @@
                 <div class="inputs">
                     <div class="result-title">Inputs</div>
                     <div class="kv-list">
-                        {#if submissionFailure.testCase}
+                        {#if submissionFailure.testCase?.inputTables}
+                            <HoverCopy text={stringifyForDisplay(submissionFailure.testCase.tables)}>
+                                {#each submissionFailure.testCase.inputTables as table (table.name)}
+                                    <SqlTable {table} name={table.name} />
+                                {/each}
+                            </HoverCopy>
+                        {:else if submissionFailure.testCase}
                             {#each problem.params as p}
                                 {#if submissionFailure.testCase[p.name] !== undefined}
                                     <div class="kv-row">
@@ -1756,14 +1784,22 @@
                             {:else}
                                 <span class="result-status"></span>
                                 <HoverCopy text={submissionFailure.yourAnswer}>
-                                    <pre class="result-output">{submissionFailure.yourAnswer}</pre>
+                                    {#if submissionFailure.testCase?.outputTable}
+                                        <SqlTable table={submissionFailure.testCase?.outputTable} />
+                                    {:else}
+                                        <pre class="result-output">{submissionFailure.yourAnswer}</pre>
+                                    {/if}
                                 </HoverCopy>
                             {/if}
                         </div>
                         <div class="result-item">
                             <span class="result-title">Correct Answer</span>
                             <HoverCopy text={submissionFailure.expectedAnswer}>
-                                <pre class="result-output">{submissionFailure.expectedAnswer}</pre>
+                                {#if submissionFailure.testCase?.correctTable}
+                                    <SqlTable table={submissionFailure.testCase?.correctTable} />
+                                {:else}
+                                    <pre class="result-output">{submissionFailure.expectedAnswer}</pre>
+                                {/if}
                             </HoverCopy>
                         </div>
                     {/if}
@@ -2125,7 +2161,12 @@
                             stroke-linecap="round"
                         />
                     </svg>
-                    Checking Docker...
+                    {language === 'sql' ? 'Checking SQLite…' : 'Checking Docker...'}
+                </div>
+            {:else if language === 'sql' && imageStatus !== 'present'}
+                <div class="docker-error-msg" role="status">
+                    SQLite is required to run queries.
+                    <LocalRuntimeLink {language} runtime={installedRuntime} />
                 </div>
             {:else if grader === "disabled" && graderPlugin}
                 <div class="docker-error-msg">
@@ -2337,6 +2378,10 @@
         </div>
     </div>
 </div>
+
+{#if problem.tableColumns}
+    <SqlTablesDialog bind:this={tablesDialog} columns={problem.tableColumns} />
+{/if}
 
 <DockerSettingsModal
     open={showDockerSettings}
