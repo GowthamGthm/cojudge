@@ -53,6 +53,11 @@ Cloud snapshot schema v3 keeps image payloads in immutable, content-addressed Fi
 
 ## Development
 
+For Google Drive backup builds, follow [GOOGLE_DRIVE_BACKUP.md](GOOGLE_DRIVE_BACKUP.md)
+for the native OAuth variables and PowerShell commands. The [Windows build
+guide](../README-WINDOWS-BUILD.md) covers prerequisites, NSIS/MSI output and
+troubleshooting. Build-time variables must be set before starting Tauri.
+
 Install the native build prerequisites for your operating system, Node.js, npm, and Rust, then run:
 
 ```bash

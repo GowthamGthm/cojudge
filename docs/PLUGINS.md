@@ -22,8 +22,58 @@ cojudge plugin uninstall <id>
 ```
 
 The web UI has the same actions on the **Plugins** page (plug icon next to the Playground button): an Installed tab and
-an Explore tab that reads the catalog. Changes apply on the next page load,
-with no restart.
+an Explore tab that reads the catalog. Successful problem-pack installs,
+upgrades, removals and enable/disable actions refresh the dashboard cache
+automatically. During an install the progress indicator shows **Updating
+dashboard…**. If that refresh fails, use the dashboard refresh icon to retry.
+
+## Install a problem set
+
+Open **Plugins → Explore → Install a problem set**. This panel is for Basic 50,
+CSES, LeetCode 1000 and NeetCode 250. Other packs, runtimes and themes remain
+available through the catalog and the general installer.
+
+1. Choose the problem set. The installer checks the package's manifest ID and
+   rejects a different set or a runtime/theme before replacing anything.
+2. Choose a source.
+   - **GitHub** accepts `https://github.com/owner/repo` or `owner/repo`. The
+     field starts with the corresponding `GowthamGthm` fork and can be edited.
+     The default branch is fetched; append `@branch` or `@tag` to pin a ref.
+     Click **Pull from GitHub** to install or replace the installed copy.
+   - **ZIP file** accepts a `.zip` or `.cojudge` archive. The archive must
+     contain `cojudge-plugin.json` at its root or inside one top-level folder.
+     Choose the file to start installation.
+   - **Local folder** selects the plugin root containing `cojudge-plugin.json`,
+     `problems/` and `courses/`. Choose the folder to start installation.
+3. Watch the progress and check **Installed**. GitHub installs record their
+   source for future upgrades. For a local import, select the updated file or
+   folder again when you want to replace it.
+
+Problem-set imports preserve existing Java walkthroughs in the local override
+folder before replacing a plugin. For the four sets above, a Java section in
+the newly installed pack takes precedence over the local snapshot. Existing
+Python sections remain part of the installed pack.
+
+### Installer specification
+
+- **Scope** — the dedicated panel supports the manifest IDs `basic-50`,
+  `cses`, `leetcode-1000` and `neetcode-250`. SQL 50 and other packs can still
+  be installed from the catalog or general installer.
+- **Package layout** — include `cojudge-plugin.json`, `problems/<slug>/` and
+  `courses/<course-id>/courseinfo.json`. See [Adding a problem](ADD_PROBLEMS.md)
+  for the files in each problem directory. The manifest's `id` must match
+  the selected set and its `kind` must be `problems` (the default).
+- **Source handling** — GitHub URLs are restricted to GitHub repositories.
+  With no ref, the dedicated importer fetches `HEAD`. ZIP and folder imports
+  are uploaded to temporary storage, then passed to the same installer. Folder
+  imports send the manifest, problems, courses and supported root files.
+- **Replacement** — the installer validates and stages the package before
+  replacing the installed directory. Java overrides are preserved separately.
+  A local import does not retain a reusable path for upgrades; import it again
+  to update it.
+- **Dashboard** — after a successful problem-pack change, the server rebuilds
+  the dashboard catalog and the next dashboard view uses the new revision.
+  A failed refresh can be retried with the dashboard refresh icon.
 
 ### Built-in problem sets
 
@@ -75,9 +125,10 @@ Details:
 - Java walkthroughs in installed plugins are preserved before an upgrade,
   reinstall or uninstall under `~/cojudge/solution-overrides/<plugin-id>/<slug>/solution.md`.
   The editor uses the saved Java section alongside the current plugin's other
-  sections. These overrides survive plugin removal and are included in Drive
-  backups. Edit the override copy to change the saved Java section. Remove it
-  to use the plugin's Java section again.
+  sections when applicable. The four sets listed above prefer a Java section
+  shipped by the installed pack. These overrides survive plugin removal and
+  are included in Drive backups. Edit the override copy to change the fallback
+  Java section. Remove it to use the plugin's Java section again.
 - To preserve existing installed Java walkthroughs immediately, run
   `node scripts/preserve-plugin-solutions.mjs` from the repository. The script
   does not overwrite existing overrides or modify plugin files.

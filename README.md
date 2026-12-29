@@ -39,6 +39,13 @@
 
 ## Features
 
+For the editor's formatting, debugging, cheat sheets and learning tools, see
+[Editor and practice guide](docs/EDITOR_AND_PRACTICE.md). The
+[Plugin guide](docs/PLUGINS.md#install-a-problem-set) explains GitHub, ZIP and
+folder imports. See [Google Drive backup](docs/GOOGLE_DRIVE_BACKUP.md) for
+preview, restore and OAuth setup, or [Build for Windows](README-WINDOWS-BUILD.md)
+for installer commands.
+
 <table>
 <tr>
 <td width="40%" valign="middle">

@@ -13,13 +13,13 @@ For local use, Cojudge keeps all editable content in your home folder:
 │   ├── metadata.json       # Metadata, starter code, sample tests, hints
 │   ├── official-tests.json # Comprehensive test cases for submission
 │   ├── Marker.java         # Reference solution + validation logic
-│   └── solution.md         # Optional — Approach, complexity, and Python solution
+│   └── solution.md         # Optional — approach, complexity, and code walkthroughs
 └── courses/<course-id>/courseinfo.json
 ```
 
 On first start, Cojudge copies (seeds) the repo's bundled `problems/` and `courses/` into `~/cojudge`. Afterwards `~/cojudge` is the source of truth: view / edit / add problems, test cases, solutions, and courses by managing files there — changes take effect immediately (refresh the browser or re-run the CLI, no restart needed). Missing files are re-seeded from the bundled copy, unedited copies auto-update when a new Cojudge version ships fixes, and your edits are never overwritten. If a problem shows as "Modified" but you never edited it, reset it in Manage Problems (or `cojudge sync --reset <slug>`). Set `COJUDGE_CONTENT_DIR` (or `COJUDGE_HOME`) to use a different folder.
 
-Only `statement.md`, `metadata.json`, `official-tests.json`, and `Marker.java` are required. `solution.md` is optional — if present, a "Reference Solution" button appears in the UI.
+Only `statement.md`, `metadata.json`, `official-tests.json`, and `Marker.java` are required. `solution.md` is optional — if present, a "Reference Solution" button appears in the UI. A walkthrough can include `## Approach`, `## Complexity Analysis`, the existing Python implementation, and a `## Java Solution` fenced code block. Keep existing implementations when adding Java.
 
 To generate missing Java walkthroughs, run
 

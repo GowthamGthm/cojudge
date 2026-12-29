@@ -55,6 +55,13 @@ $env:GOOGLE_DESKTOP_CLIENT_SECRET = [System.Net.NetworkCredential]::new("", (Rea
 
 Paste the values only when PowerShell asks. Keep them out of Git and do not paste the secret into chat. The app uses the configured client for Google sign-in. Each user still chooses their own account and grants permission.
 
+The two `GOOGLE_DESKTOP_*` variables are read by the native build. Drive
+backup does not require a Firebase project. For a custom build that also uses
+CoJudge Cloud, configure the Firebase and Google web client values described
+in [DESKTOP.md](docs/DESKTOP.md#firebase-and-cojudge-cloud), and set
+`VITE_GOOGLE_DESKTOP_CLIENT_ID` to the same desktop client ID before building.
+Avoid placing the client secret in a `VITE_` variable for Drive-only builds.
+
 ## 5. Build the installers
 
 For a local build without updater signatures, create a small config file:
@@ -89,6 +96,10 @@ This local build does not produce signed updater artifacts. Use the release work
 5. Return to Cojudge. Check the backup status and history.
 
 Cojudge can restore a backup when the local workspace is empty or unchanged. If both copies changed, it asks you which copy to keep. An optional backup passphrase encrypts new backups. Keep it safe because Cojudge cannot recover it.
+
+Select a backup version to **Preview backup**, **Download backup**, or restore
+selected items. Readable JSON exports are unencrypted. See
+[Google Drive backup](docs/GOOGLE_DRIVE_BACKUP.md) for details.
 
 ## Common problems
 
