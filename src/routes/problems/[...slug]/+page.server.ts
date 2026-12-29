@@ -9,6 +9,7 @@ import { loadAllCourses } from '$lib/server/courseCatalog';
 import type { PageServerLoad } from './$types';
 import { STDIO_PARAM, STDIO_STARTER_CODE, isStdioProblem, loadSamples } from '$lib/server/stdioProblem';
 import { enabledPlugins } from '$lib/server/plugins';
+import { personalProblemSet } from '$lib/problemSetSources';
 import { readJavaOverride, withJavaOverride } from '../../../../bin/lib/solutionOverrides.js';
 
 export const load: PageServerLoad = async ({ params }) => {
@@ -67,7 +68,11 @@ export const load: PageServerLoad = async ({ params }) => {
         const slug = params.slug.split('/').at(-1)!;
         const plugin = enabledPlugins().find((entry) => path.relative(path.join(entry.problems, slug), baseDir) === '');
         const saved = plugin ? readJavaOverride(plugin.id, slug) : null;
-        problem.solution = saved ? withJavaOverride(solutionMd, saved) : solutionMd;
+        // A personal fork is the source of truth after a pull. Keep the local
+        // snapshot as a fallback if that fork does not contain a Java section.
+        const personalSource = plugin && personalProblemSet(plugin.id);
+        const forkHasJava = personalSource && !!solutionMd && /^## Java Solution[ \t]*\r?$/m.test(solutionMd);
+        problem.solution = saved && !forkHasJava ? withJavaOverride(solutionMd, saved) : solutionMd;
 
         // Normalize hints to an array of strings to ensure UI always works consistently
         if (Array.isArray(problem.hints)) {

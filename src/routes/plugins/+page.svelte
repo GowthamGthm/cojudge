@@ -8,6 +8,7 @@
 	import userSettingsStorage from '$lib/stores/userSettingsStorage';
 	import { selectTheme, themePlugins } from '$lib/themes';
 	import { get } from 'svelte/store';
+	import { PERSONAL_PROBLEM_SETS, problemSetGithubSource } from '$lib/problemSetSources';
 
 	type Installed = {
 		id: string;
@@ -150,6 +151,12 @@
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let uploadName = $state('');
 	let uploadPct = $state<number | null>(null);
+	let personalSet = $state<string>(PERSONAL_PROBLEM_SETS[0].id);
+	let personalRepo = $state(`https://github.com/GowthamGthm/${PERSONAL_PROBLEM_SETS[0].id}`);
+	let problemSetSource = $state<'github' | 'zip' | 'folder'>('github');
+	let personalZip = $state<HTMLInputElement | null>(null);
+	let personalFolder = $state<HTMLInputElement | null>(null);
+	function directoryPicker(node: HTMLInputElement) { node.setAttribute('webkitdirectory', ''); }
 
 	/**
 	 * Send picked .cojudge/.zip/.tar.gz files to the server in chunks, then install
@@ -157,7 +164,7 @@
 	 * bundles (e.g. the Java grader next to a C++ runtime), so nothing is
 	 * fetched. The grader is never the main file when something else is picked.
 	 */
-	async function installFromFiles(picked: File[]) {
+	async function installFromFiles(picked: File[], setId?: string) {
 		const files = [...picked].sort((a, b) => Number(a.name.startsWith('runtime-java-')) - Number(b.name.startsWith('runtime-java-')));
 		const totalBytes = files.reduce((n, f) => n + f.size, 0) || 1;
 		busy = `file:${files[0].name}`;
@@ -181,7 +188,7 @@
 			let sent = 0;
 			for (const [i, file] of files.entries()) {
 				const name = encodeURIComponent(file.name);
-				if (i === 0) ({ upload } = await post(`name=${name}`));
+				if (i === 0) ({ upload } = await post(`name=${name}${setId ? `&set=${encodeURIComponent(setId)}` : ''}`));
 				else await post(`upload=${upload}&name=${name}`);
 				for (let off = 0; off < file.size; off += UPLOAD_CHUNK) {
 					const chunk = file.slice(off, off + UPLOAD_CHUNK);
@@ -201,6 +208,57 @@
 			busy = null;
 			uploadPct = null;
 			if (fileInput) fileInput.value = '';
+			if (personalZip) personalZip.value = '';
+		}
+	}
+
+	async function installPersonalFolder(picked: File[], setId: string) {
+		const files = picked.map((file) => ({ file, name: file.webkitRelativePath.split('/').slice(1).join('/') }))
+			.filter(({ name }) => /^(cojudge-plugin\.json|icon\.png|README\.md|LICENSE)$/.test(name) || /^(problems|courses)\//.test(name));
+		if (!files.some(({ name }) => name === 'cojudge-plugin.json')) {
+			showNotice('Choose the plugin root folder containing cojudge-plugin.json.', true);
+			return;
+		}
+		busy = `folder:${setId}`;
+		uploadName = setId;
+		uploadPct = 0;
+		dismissNotice();
+		let upload = '';
+		try {
+			const post = async (query: string, body?: Blob) => {
+				const res = await fetch(`/api/plugins/upload?${query}`, { method: 'POST',
+					headers: body ? { 'Content-Type': 'application/octet-stream' } : undefined, body });
+				const data = await res.json();
+				if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+				return data;
+			};
+			({ upload } = await post(`folder=1&set=${encodeURIComponent(setId)}`));
+			let cursor = 0, completed = 0;
+			// Wait for all workers before cleaning up an interrupted upload.
+			const workers = Array.from({ length: Math.min(8, files.length) }, async () => {
+				while (cursor < files.length) {
+					const { file, name } = files[cursor++];
+					const query = `upload=${upload}&name=${encodeURIComponent(name)}`;
+					await post(query);
+					for (let off = 0; off < file.size; off += UPLOAD_CHUNK)
+						await post(`${query}&offset=${off}`, file.slice(off, off + UPLOAD_CHUNK));
+					uploadPct = ++completed / files.length;
+				}
+			});
+			const results = await Promise.allSettled(workers);
+			const failed = results.find((r) => r.status === 'rejected');
+			if (failed?.status === 'rejected') throw failed.reason;
+			const data = await post(`upload=${upload}&done=1`);
+			installJob = data.job;
+			upload = '';
+			startPolling(installJob!.id);
+		} catch (error) {
+			if (upload) void fetch(`/api/plugins/upload?upload=${upload}`, { method: 'DELETE' });
+			showNotice(error instanceof Error ? error.message : String(error), true);
+		} finally {
+			busy = null;
+			uploadPct = null;
+			if (personalFolder) personalFolder.value = '';
 		}
 	}
 
@@ -305,7 +363,9 @@
 			return c.offsetHeight - (prog ? prog.offsetHeight + (parseFloat(getComputedStyle(prog).marginTop) || 0) : 0);
 		};
 		const cardH = Math.max(...cards.map(height)) + gap;
-		setPageSize(Math.max(1, Math.floor((area.clientHeight + gap) / cardH)));
+		const listOffset = list.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop;
+		const available = Math.max(0, area.clientHeight - listOffset);
+		setPageSize(Math.max(1, Math.floor((available + gap) / cardH)));
 	}
 
 	function setPageSize(next: number) {
@@ -470,7 +530,7 @@
 		if (status === 'succeeded') void invalidateAll();
 	}
 
-	async function startInstall(action: 'install' | 'upgrade', payload: { source?: string; id?: string }) {
+	async function startInstall(action: 'install' | 'upgrade' | 'installPersonal', payload: { source?: string; id?: string }) {
 		busy = payload.id ?? payload.source ?? action;
 		dismissNotice();
 		try {
@@ -909,12 +969,60 @@
 		</div>
 	{:else}
 		<div class="list-area" bind:this={listArea}>
+		<details class="personal-sets" ontoggle={() => { void tick().then(fitPageSize); }}>
+			<summary>Install a problem set <span>GitHub, ZIP or folder</span></summary>
+			<div class="set-installer">
+				<label class="set-choice">1. Choose a problem set
+					<select bind:value={personalSet} disabled={isBusy} onchange={(e) => {
+						personalRepo = `https://github.com/GowthamGthm/${e.currentTarget.value}`;
+					}}>
+						{#each PERSONAL_PROBLEM_SETS as set}<option value={set.id}>{set.name}</option>{/each}
+					</select>
+				</label>
+				<div class="source-choice">
+					<span id="source-label">2. Choose where to install from</span>
+					<div class="source-options" role="group" aria-labelledby="source-label">
+						{#each [{ id: 'github', label: 'GitHub' }, { id: 'zip', label: 'ZIP file' }, { id: 'folder', label: 'Local folder' }] as option}
+							<button type="button" class:chosen={problemSetSource === option.id} aria-pressed={problemSetSource === option.id} disabled={isBusy}
+								onclick={() => problemSetSource = option.id as typeof problemSetSource}>{option.label}</button>
+						{/each}
+					</div>
+				</div>
+			</div>
+			{#if problemSetSource === 'github'}
+			<form class="personal-repo" onsubmit={(e) => {
+				e.preventDefault();
+				if (problemSetGithubSource(personalRepo)) void startInstall('installPersonal', { id: personalSet, source: personalRepo });
+			}}>
+				<label>GitHub repository URL
+					<input type="text" placeholder="https://github.com/owner/repo" bind:value={personalRepo} disabled={isBusy} required />
+				</label>
+				<button class="primary" type="submit" disabled={isBusy || !problemSetGithubSource(personalRepo)}>Pull from GitHub</button>
+			</form>
+			<p class="source-hint">Enter the repository for the selected set. The default is your GitHub fork.</p>
+			{:else if problemSetSource === 'zip'}
+				<div class="local-source"><p>Choose a ZIP or .cojudge file for the selected set.</p>
+					<button class="primary" disabled={isBusy} onclick={() => personalZip?.click()}>Choose file and install</button></div>
+			{:else}
+				<div class="local-source"><p>Choose the folder containing <code>cojudge-plugin.json</code>.</p>
+					<button class="primary" disabled={isBusy} onclick={() => personalFolder?.click()}>Choose folder and install</button></div>
+			{/if}
+			<input bind:this={personalZip} type="file" accept=".zip,.cojudge" hidden onchange={(e) => {
+				const files = Array.from(e.currentTarget.files ?? []);
+				if (files.length) void installFromFiles(files, personalSet);
+			}} />
+			<input bind:this={personalFolder} type="file" use:directoryPicker multiple hidden onchange={(e) => {
+				const files = Array.from(e.currentTarget.files ?? []);
+				if (files.length) void installPersonalFolder(files, personalSet);
+			}} />
+			{#if uploadPct !== null}<p role="status">Uploading {uploadName} · {Math.round(uploadPct * 100)}%</p>{/if}
+		</details>
 		{#if !catalogLoaded}
 			<p class="empty">Loading catalog…</p>
 		{:else if catalogError}
 			<p class="notice error">Catalog unavailable ({catalogError}). You can still install from GitHub, or with Install from .cojudge file below.</p>
 		{/if}
-		<ul class="cards">
+		<ul class="cards explore-cards">
 			{#each visibleCatalog as e (e.id)}
 				{@const mine = installedById.get(e.id)}
 				<li class="card" class:flash={flashId === e.id} data-plugin-id={e.id}>
@@ -1013,6 +1121,31 @@
 </main>
 
 <style>
+	.personal-sets {
+		border: 1px solid var(--color-border);
+		border-radius: 10px;
+		padding: 0.55rem 0.8rem;
+		margin-bottom: 0.65rem;
+		background: var(--color-surface);
+	}
+	.personal-sets summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 0.5rem; }
+	.personal-sets summary::-webkit-details-marker { display: none; }
+	.personal-sets summary span { margin-left: auto; color: var(--color-text-secondary); font-size: 0.78rem; font-weight: 400; }
+	.personal-sets summary::before { content: ''; width: 0.45rem; height: 0.45rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform 0.15s; }
+	.personal-sets[open] summary::before { transform: rotate(45deg); }
+	.personal-sets p { color: var(--color-text-secondary); font-size: 0.85rem; margin: 0.45rem 0; }
+	.set-installer { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; padding: 0.85rem 0 0.15rem; margin-top: 0.6rem; border-top: 1px solid var(--color-border); }
+	.set-choice, .source-choice { display: grid; align-content: start; gap: 0.35rem; font-size: 0.85rem; }
+	.set-choice { flex: 1; min-width: 155px; }
+	.set-choice select { width: 100%; padding: 0.45rem 0.6rem; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--border-radius-sm); }
+	.source-options { display: flex; gap: 0.2rem; padding: 0.15rem; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); }
+	.source-options button { background: transparent; color: var(--color-text-secondary); padding: 0.35rem 0.55rem; font-weight: 500; transform: none; }
+	.source-options button.chosen { background: var(--color-surface-hover); color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-highlight); }
+	.local-source { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.65rem; }
+	.personal-sets .source-hint { font-size: 0.78rem; margin-bottom: 0.1rem; }
+	.personal-repo { display: flex; align-items: end; gap: 0.5rem; margin-top: 0.65rem; }
+	.personal-repo label { display: grid; gap: 0.25rem; font-size: 0.85rem; flex: 1; min-width: 0; }
+	.personal-repo input { min-width: 0; width: 100%; box-sizing: border-box; padding: 0.4rem 0.6rem; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--border-radius-sm); }
 	/* Exactly one window tall: the list area takes the leftover height and
 	   the pager stays pinned below it, so nothing scrolls or jumps. */
 	.plugins-page {
@@ -1034,7 +1167,15 @@
 		/* A vertical list never scrolls sideways; wide card content wraps or
 		   clips instead of stretching the row past the page. */
 		overflow-x: hidden;
+		padding-right: 0.3rem;
+		scrollbar-width: thin;
+		scrollbar-color: var(--color-border) transparent;
 	}
+	.list-area::-webkit-scrollbar { width: 7px; }
+	.list-area::-webkit-scrollbar-track { background: transparent; }
+	.list-area::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 8px; }
+	.list-area::-webkit-scrollbar-thumb:hover { background: var(--color-text-secondary); }
+	.list-area::-webkit-scrollbar-button { display: none; }
 	.back {
 		color: var(--color-text-secondary);
 		text-decoration: none;
@@ -1154,26 +1295,26 @@
 		   sized to the widest card's max-content (long local path +
 		   thumb + actions) and overflowed the list. */
 		grid-template-columns: minmax(0, 1fr);
-		gap: 0.75rem;
+		gap: 0.55rem;
 	}
 	.card {
 		display: flex;
-		gap: 1rem;
+		gap: 0.75rem;
 		justify-content: space-between;
 		align-items: flex-start;
 		min-width: 0;
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
-		border-radius: var(--border-radius-md);
-		padding: 0.9rem 1rem;
+		border-radius: 10px;
+		padding: 0.7rem 0.85rem;
 	}
 	.card.disabled {
 		opacity: 0.6;
 	}
 	.thumb {
-		width: 64px;
-		height: 64px;
-		border-radius: 14px;
+		width: 42px;
+		height: 42px;
+		border-radius: 10px;
 		object-fit: cover;
 		flex-shrink: 0;
 		/* Backs transparent logo tiles; full-bleed tiles paint over it. */
@@ -1184,15 +1325,22 @@
 		min-width: 0;
 	}
 	.meta h2 {
-		margin: 0 0 0.25rem;
+		margin: 0 0 0.15rem;
 		font-size: 1.05rem;
 	}
 	.meta p {
 		margin: 0.15rem 0;
 		color: var(--color-text-secondary);
-		font-size: 0.9rem;
+		font-size: 0.85rem;
+		line-height: 1.4;
 		/* Local-path sources are one long token; let them break anywhere. */
 		overflow-wrap: anywhere;
+	}
+	.explore-cards .meta > p:not(.src) {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		overflow: hidden;
 	}
 	.ver {
 		font-weight: normal;

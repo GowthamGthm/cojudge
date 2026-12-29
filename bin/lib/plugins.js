@@ -1038,7 +1038,7 @@ async function resolveSourceRoot(parsed, tmp, { log = () => {}, signal, onProgre
   return root;
 }
 
-export async function install(src, { log = () => {}, signal, onProgress, recordSource } = {}) {
+export async function install(src, { log = () => {}, signal, onProgress, recordSource, expectedProblemSet } = {}) {
   const parsed = parseSource(src);
   // Stage next to the destination (same filesystem): the final swap is then
   // a rename, not a copy of a several-hundred-MB runtime, and symlinks in
@@ -1050,6 +1050,9 @@ export async function install(src, { log = () => {}, signal, onProgress, recordS
     const srcRoot = await resolveSourceRoot(parsed, tmp, { log, signal, onProgress });
     throwIfAborted(signal);
     const manifest = validateManifest(readJson(path.join(srcRoot, MANIFEST)));
+    if (expectedProblemSet && (manifest.kind !== 'problems' || manifest.id !== expectedProblemSet)) {
+      throw new Error(`Expected problem set '${expectedProblemSet}', but found '${manifest.id}' (${manifest.kind}).`);
+    }
     assertCompatible(manifest);
     if (manifest.kind === "theme") {
       // Built-in ids are already taken by Light, Dark and Dark (Warm); a pack

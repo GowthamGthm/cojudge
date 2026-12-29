@@ -55,6 +55,15 @@ describe('plugins', () => {
 		await fs.rm(tmp, { recursive: true, force: true });
 	});
 
+	it('rejects a mismatched personal problem set before replacing an installation', async () => {
+		const plugins = await import('./plugins');
+		const src = await makePack(path.join(tmp, 'src'), 'basic-50', { problems: ['two-sum'], course: ['two-sum'] });
+		await plugins.install(src);
+		await expect(plugins.install(src, { expectedProblemSet: 'cses' } as any)).rejects.toThrow(/Expected problem set/);
+		expect(plugins.getInstalled('basic-50')).toBeTruthy();
+		await expect(plugins.install(src, { expectedProblemSet: 'basic-50' } as any)).resolves.toMatchObject({ id: 'basic-50' });
+	});
+
 	it('keeps same-slug problems from different packs apart', async () => {
 		const plugins = await import('./plugins');
 		const google = await makePack(path.join(tmp, 'src'), 'google-prep', {

@@ -17,6 +17,7 @@ import {
 } from '$lib/server/pluginInstalls';
 import { isExamModeEnabled } from '$lib/server/examMode';
 import { loadAllCourses, loadCoreCourses, setCoreCourseEnabled } from '$lib/server/courseCatalog';
+import { personalProblemSet, problemSetGithubSource } from '$lib/problemSetSources';
 
 /** Course ids (bundled blind75/nc150, user courses) — wider than plugin ids. */
 const COURSE_ID_RE = /^[a-z0-9][a-z0-9_-]*$/i;
@@ -66,6 +67,13 @@ export const POST: RequestHandler = async ({ request }) => {
 	const { action, id, source } = body;
 	try {
 		switch (action) {
+			case 'installPersonal': {
+				const set = personalProblemSet(id);
+				if (!set) return json({ error: 'Unknown personal problem set.' }, { status: 400 });
+				const repo = problemSetGithubSource(source);
+				if (!repo) return json({ error: 'Enter a GitHub repository URL or owner/repo.' }, { status: 400 });
+				return json({ job: startPluginInstall({ action: 'install', source: repo.includes('@') ? repo : `${repo}@HEAD`, expectedProblemSet: set.id }) }, { status: 202 });
+			}
 			case 'install': {
 				// The web UI installs only GitHub sources; local paths are CLI-only.
 				if (typeof source !== 'string' || !/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+(@[A-Za-z0-9._/-]+)?$|^https:\/\/github\.com\//.test(source)) {

@@ -109,6 +109,8 @@ export function startPluginInstall(input: {
 	label?: string;
 	/** Recorded in install.json instead of the source (uploads live in a temp dir). */
 	recordSource?: string;
+	/** Restrict the personal problem-set importer to the selected pack. */
+	expectedProblemSet?: string;
 }): PluginInstallJob {
 	if (active) throw new PluginInstallInProgressError(snapshot(active.job));
 
@@ -145,7 +147,7 @@ export function startPluginInstall(input: {
 		if (job.status === 'running') job.progress = { ...p };
 	};
 	// `as any`: the shared JS installer's inferred option types only know `log`.
-	const opts = { signal: controller.signal, onProgress, recordSource: input.recordSource } as any;
+	const opts = { signal: controller.signal, onProgress, recordSource: input.recordSource, expectedProblemSet: input.expectedProblemSet } as any;
 	const work = input.action === 'upgrade' ? upgrade(targetId as string, opts) : install(source, opts);
 
 	const running: RunningInstall = { job, controller, settled: Promise.resolve(snapshot(job)) };
