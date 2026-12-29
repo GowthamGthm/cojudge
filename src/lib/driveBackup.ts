@@ -5,13 +5,15 @@ import {
     CLOUD_FLUSH_EVENT, isCloudRestoreInProgress, isProgressStorageKey, type ProgressData
 } from '$lib/progressBackup';
 import { applyProgressData } from '$lib/progressBackupClient';
-import { getAllPastedImages, importPastedImages, PASTED_IMAGES_KEY, extractPastedImages } from '$lib/utils/imageStore';
+import { getAllPastedImages, importPastedImages, PASTED_IMAGES_KEY, extractPastedImages, findPastedImageLinks, parsePastedImageLink } from '$lib/utils/imageStore';
 import { sealDriveBackup, openDriveBackup } from '$lib/driveBackupCrypto';
 import { recoveryCopies, saveRecovery } from '$lib/driveRecovery';
 import { readBackgroundBackup, restoreBackgroundBackup } from '$lib/stores/backgroundImage';
+import { backupItems, mergeBackupFile, type BackupSelection, type BackupSnapshot } from '$lib/driveBackupView';
+import { isDesktopRuntime } from '$lib/firebaseSettings';
 
 type Revision = { id: string; name: string; createdTime: string };
-type Snapshot = { version: 1; data: ProgressData; content: Record<string, string>; background?: string | null };
+type Snapshot = BackupSnapshot & { data: ProgressData };
 type State = {
     connected: boolean; locked: boolean; email: string; busy: boolean; auto: boolean; lastBackup: number | null;
     message: string; conflict: boolean; history: Revision[];
@@ -73,15 +75,77 @@ async function list(): Promise<Revision[]> {
     return result;
 }
 
-async function download(revision: Revision): Promise<Snapshot> {
+async function backupEnvelope(revision: Revision): Promise<string> {
     const response = await driveFetch(api + '/' + encodeURIComponent(revision.id) + '?alt=media');
-    const envelope = await response.text();
-    lastRemoteEncrypted = typeof JSON.parse(envelope).ciphertext === 'string';
+    return response.text();
+}
+
+async function decodeSnapshot(envelope: string): Promise<Snapshot> {
     const parsed = JSON.parse(await openDriveBackup(envelope, passphrase));
     if (parsed?.version !== 1 || !parsed.data || typeof parsed.data !== 'object' ||
         Array.isArray(parsed.data) || !parsed.content || typeof parsed.content !== 'object' ||
         Array.isArray(parsed.content)) throw new Error('Invalid Drive backup.');
     return parsed;
+}
+
+async function download(revision: Revision): Promise<Snapshot> {
+    const envelope = await backupEnvelope(revision);
+    lastRemoteEncrypted = typeof JSON.parse(envelope).ciphertext === 'string';
+    return decodeSnapshot(envelope);
+}
+
+function revisionById(id: string): Revision {
+    const revision = get(driveState).history.find((item) => item.id === id);
+    if (!revision) throw new Error('Backup version not found.');
+    return revision;
+}
+
+// Reading a preview never changes local progress or the Drive backup.
+export async function previewDriveBackup(id: string) {
+    const value = await decodeSnapshot(await backupEnvelope(revisionById(id)));
+    return { items: backupItems(value), sections: Object.keys(value.data).sort() };
+}
+
+export async function downloadDriveBackup(id: string, readable = false): Promise<string> {
+    const revision = revisionById(id);
+    const envelope = await backupEnvelope(revision);
+    const text = readable ? JSON.stringify(await decodeSnapshot(envelope), null, 2) : envelope;
+    const filename = 'cojudge-backup-' + new Date(revision.createdTime).toISOString().replace(/[:.]/g, '-') +
+        (readable ? '-readable' : '') + '.json';
+    if (isDesktopRuntime()) {
+        async function send(action: string, data: Record<string, string>) {
+            const response = await fetch('/api/drive-backup-export', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...data })
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Could not save the backup file.');
+            return result;
+        }
+        const { id } = await send('start', { filename });
+        try {
+            const blob = new Blob([text], { type: 'application/json' });
+            const size = 192 * 1024;
+            for (let offset = 0, index = 0; offset < blob.size; offset += size, index++) {
+                const response = await fetch('/api/drive-backup-export?' + new URLSearchParams({ id, index: String(index) }), {
+                    method: 'PUT', body: blob.slice(offset, offset + size)
+                });
+                if (!response.ok) throw new Error('Could not save the backup file.');
+            }
+            return (await send('finish', { id })).filePath;
+        } catch (error) {
+            await send('cancel', { id }).catch(() => undefined);
+            throw error;
+        }
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return filename;
 }
 
 async function snapshot(refreshContent: boolean): Promise<Snapshot> {
@@ -115,19 +179,25 @@ function readBase(): { id: string; hash: string } | null {
     try { return JSON.parse(localStorage.getItem(baseKey()) || 'null'); } catch { return null; }
 }
 
-async function applySnapshot(value: Snapshot, selection?: { kind: 'solution' | 'file' | 'content'; id: string }) {
+async function applySnapshot(value: Snapshot, selection?: BackupSelection) {
     if (selection) {
         if (selection.kind === 'content') {
-            const content = Object.fromEntries(Object.entries(value.content).filter(([name]) => name.startsWith(selection.id + '/')));
+            const content = Object.fromEntries(Object.entries(value.content)
+                .filter(([name]) => name === selection.id || name.startsWith(selection.id + '/')));
+            await restoreReferencedImages(value, Object.values(content).join('\n'));
             await restoreContent(content);
         } else {
             const key = selection.kind === 'solution' ? 'solutions' : 'files';
             const incoming = value.data[key] as Record<string, unknown> | undefined;
             if (!incoming || !(selection.id in incoming)) throw new Error('Selected item is missing.');
             const existing = JSON.parse(localStorage.getItem(key) || '{}');
-            applyProgressData({ [key]: { ...existing, [selection.id]: incoming[selection.id] } });
-            const images = extractPastedImages(value.data);
-            if (images) await importPastedImages(images);
+            const restored = selection.kind === 'file' && selection.fileId
+                ? mergeBackupFile(existing[selection.id], incoming[selection.id], selection.fileId)
+                : incoming[selection.id];
+            const item = backupItems(value).find((entry) => entry.kind === selection.kind && entry.id === selection.id &&
+                (selection.kind !== 'file' || (entry.kind === 'file' && entry.fileId === selection.fileId)));
+            await restoreReferencedImages(value, item?.text ?? '');
+            applyProgressData({ [key]: { ...existing, [selection.id]: restored } });
         }
         return;
     }
@@ -145,6 +215,17 @@ async function applySnapshot(value: Snapshot, selection?: { kind: 'solution' | '
         if (key && isProgressStorageKey(key) && !(key in data)) removed.push(key);
     }
     for (const key of removed) localStorage.removeItem(key);
+}
+
+async function restoreReferencedImages(value: Snapshot, text: string) {
+    const images = extractPastedImages(value.data);
+    if (!images) return;
+    const selected: Record<string, string> = {};
+    for (const link of findPastedImageLinks(text)) {
+        const id = parsePastedImageLink(link);
+        if (id && images[id]) selected[id] = images[id];
+    }
+    if (Object.keys(selected).length) await importPastedImages(selected);
 }
 
 async function restoreContent(content: Record<string, string>) {
@@ -306,14 +387,23 @@ export async function driveRestoreItems(id: string) {
     ];
 }
 
-export function restoreFromDrive(id: string, selection?: { kind: 'solution' | 'file' | 'content'; id: string }) {
+export function restoreFromDrive(id: string, selection?: BackupSelection) {
+    return restoreSelectedFromDrive(id, selection ? [selection] : undefined);
+}
+
+export function restoreSelectedFromDrive(id: string, selections?: BackupSelection[]) {
     return exclusive(async () => {
         const revision = get(driveState).history.find((item) => item.id === id);
         if (!revision) throw new Error('Backup version not found.');
         const value = await download(revision);
+        if (selections && !selections.length) throw new Error('Choose at least one item to restore.');
         await saveLocalRecovery(Object.keys(value.content).length > 0);
-        await applySnapshot(value, selection);
-        if (!selection) saveBase(id, await checksum(value));
+        if (selections) {
+            for (const selection of selections) await applySnapshot(value, selection);
+        } else {
+            await applySnapshot(value);
+            saveBase(id, await checksum(value));
+        }
         update({ conflict: false, message: 'Restored. Reloading…' });
         window.location.reload();
     });

@@ -1,16 +1,21 @@
 <script lang="ts">
     import {
         driveState, connectDrive, disconnectDrive, setDriveAuto, backupToDrive,
-        restoreFromDrive, keepLocalOnDrive, driveRestoreItems, localRecoveryHistory, restoreLocalRecovery
+        restoreFromDrive, restoreSelectedFromDrive, keepLocalOnDrive, previewDriveBackup, downloadDriveBackup, localRecoveryHistory, restoreLocalRecovery
     } from '$lib/driveBackup';
+    import type { BackupItem } from '$lib/driveBackupView';
 
     export let open = false;
     export let onClose: () => void = () => {};
     let passphrase = '';
     let revisionId = '';
-    let items: Array<{ kind: 'solution' | 'file' | 'content'; id: string }> = [];
+    let items: BackupItem[] = [];
+    let sections: string[] = [];
+    let previewLoaded = false;
+    let search = '';
     let selection = '';
-    let confirmAction: 'restore' | 'local' | 'selective' | 'recovery' | null = null;
+    let restoreIndices: number[] = [];
+    let confirmAction: 'restore' | 'local' | 'selective' | 'recovery' | 'readable' | null = null;
     let recoveries: number[] = [];
     let recoveryId = 0;
     let wasOpen = false;
@@ -20,31 +25,68 @@
     } else if (!open) wasOpen = false;
     let error = '';
     let loadingItems = false;
+    let requestNumber = 0;
+    $: selectedItem = selection === '' ? undefined : items[Number(selection)];
+    $: visibleItems = items.map((item, index) => ({ item, index }))
+        .filter(({ item }) => item.label.toLowerCase().includes(search.trim().toLowerCase()));
 
     async function connect() {
         error = '';
         await connectDrive(passphrase);
         passphrase = '';
     }
-    async function inspect(id: string) {
+    function selectRevision(id: string) {
+        requestNumber++;
         revisionId = id;
         selection = '';
+        restoreIndices = [];
         items = [];
+        sections = [];
+        search = '';
+        previewLoaded = false;
+        loadingItems = false;
+        error = '';
+    }
+    async function preview() {
+        const request = ++requestNumber;
         error = '';
         loadingItems = true;
-        try { items = await driveRestoreItems(id); }
-        catch (e) { error = e instanceof Error ? e.message : String(e); }
-        finally { loadingItems = false; }
+        try {
+            const result = await previewDriveBackup(revisionId);
+            if (request !== requestNumber) return;
+            items = result.items;
+            sections = result.sections;
+            previewLoaded = true;
+        } catch (e) { if (request === requestNumber) error = e instanceof Error ? e.message : String(e); }
+        finally { if (request === requestNumber) loadingItems = false; }
+    }
+    async function saveBackup(readable = false) {
+        error = '';
+        confirmAction = null;
+        try {
+            const path = await downloadDriveBackup(revisionId, readable);
+            error = 'Backup downloaded · ' + path;
+        } catch (e) { error = e instanceof Error ? e.message : String(e); }
     }
     async function execute() {
         const action = confirmAction;
         confirmAction = null;
         if (action === 'local') await keepLocalOnDrive();
         if (action === 'restore') await restoreFromDrive(revisionId);
-        if (action === 'selective' && selection !== '') await restoreFromDrive(revisionId, items[Number(selection)]);
+        if (action === 'selective' && restoreIndices.length)
+            await restoreSelectedFromDrive(revisionId, restoreIndices.map((index) => items[index]));
+        if (action === 'readable') await saveBackup(true);
         if (action === 'recovery') await restoreLocalRecovery(recoveryId);
     }
     function close() {
+        requestNumber++;
+        revisionId = '';
+        items = [];
+        sections = [];
+        previewLoaded = false;
+        selection = '';
+        restoreIndices = [];
+        search = '';
         confirmAction = null;
         error = '';
         onClose();
@@ -81,26 +123,54 @@
                 {#if $driveState.history.length === 0}<p>No backups found.</p>{/if}
                 <div class="history">
                     {#each $driveState.history as revision}
-                        <button class:selected={revisionId === revision.id} type="button" onclick={() => inspect(revision.id)} disabled={$driveState.busy}>
+                        <button class:selected={revisionId === revision.id} type="button" onclick={() => selectRevision(revision.id)} disabled={$driveState.busy}>
                             {new Date(revision.createdTime).toLocaleString()}
                         </button>
                     {/each}
                 </div>
                 {#if revisionId}
                     <div class="actions">
+                        <button type="button" onclick={preview} disabled={loadingItems || $driveState.busy}>Preview backup</button>
+                        <button type="button" onclick={() => saveBackup()} disabled={$driveState.busy}>Download backup</button>
                         <button type="button" onclick={() => confirmAction = 'restore'} disabled={$driveState.busy}>Restore full backup</button>
                     </div>
-                    {#if loadingItems}<p>Loading items…</p>
-                    {:else if items.length}
-                        <label>Restore one item
+                    {#if loadingItems}<p>Loading preview…</p>
+                    {:else if previewLoaded}
+                        <section class="preview" aria-label="Backup preview">
+                            <h3>Backup preview</h3>
+                            <p class="hint">Read-only. {items.length} solutions, files and content items.</p>
+                            <details><summary>Other saved data</summary><p class="hint">{sections.join(', ') || 'None'}</p></details>
+                            <button type="button" onclick={() => confirmAction = 'readable'}>Download readable JSON</button>
+                            <label>Search items <input type="search" bind:value={search} placeholder="Search solutions and files" /></label>
+                            <label>Preview or restore one item
                             <select bind:value={selection}>
                                 <option value="">Choose an item</option>
-                                {#each items as item, index}
-                                    <option value={String(index)}>{item.kind}: {item.id}</option>
+                                {#each visibleItems as { item, index }}
+                                    <option value={String(index)}>{item.label}</option>
                                 {/each}
                             </select>
-                        </label>
-                        <button type="button" onclick={() => confirmAction = 'selective'} disabled={selection === '' || $driveState.busy}>Restore selected</button>
+                            </label>
+                            {#if selectedItem}
+                                <strong>{selectedItem.label}</strong>
+                                <pre>{selectedItem.text.slice(0, 200000)}</pre>
+                                {#if selectedItem.text.length > 200000}<p class="hint">Preview truncated at 200,000 characters.</p>{/if}
+                                <button type="button" disabled={restoreIndices.includes(Number(selection))}
+                                    onclick={() => restoreIndices = [...restoreIndices, Number(selection)]}>Add to restore</button>
+                            {:else if !visibleItems.length}<p class="hint">No matching items.</p>{/if}
+                            {#if restoreIndices.length}
+                                <div class="restore-list">
+                                    {#each restoreIndices as index}
+                                        <div><span>{items[index].label}</span>
+                                            <button type="button" aria-label={'Remove ' + items[index].label}
+                                                onclick={() => restoreIndices = restoreIndices.filter((i) => i !== index)}>Remove</button>
+                                        </div>
+                                    {/each}
+                                </div>
+                                <button type="button" onclick={() => confirmAction = 'selective'} disabled={$driveState.busy}>
+                                    Restore selected ({restoreIndices.length})
+                                </button>
+                            {/if}
+                        </section>
                     {/if}
                 {/if}
             {/if}
@@ -116,7 +186,9 @@
             {/if}
             {#if confirmAction}
                 <div class="warning" role="alert">
-                    {confirmAction === 'local' ? 'Save this device’s copy as the newest Drive backup?' : 'Restore may overwrite matching local data. Continue?'}
+                    {confirmAction === 'local' ? 'Save this device’s copy as the newest Drive backup?' :
+                        confirmAction === 'readable' ? 'This downloads all backup data as unencrypted JSON. Anyone with the file can read it. Continue?' :
+                        'Restore may overwrite matching local data. Continue?'}
                     <div class="actions">
                         <button type="button" onclick={execute}>Confirm</button>
                         <button type="button" onclick={() => confirmAction = null}>Cancel</button>
@@ -146,4 +218,9 @@
     .warning { margin: 12px 0; padding: 12px; border: 1px solid #c88a32; border-radius: 8px; }
     .history { display: grid; gap: 5px; max-height: 180px; overflow: auto; }
     .selected { border-color: var(--color-primary, #4788ee); }
+    .actions { flex-wrap: wrap; margin: 10px 0; }
+    .preview { display: grid; gap: 8px; margin-top: 12px; padding: 12px; border: 1px solid #8888; border-radius: 8px; }
+    .preview pre { max-height: 300px; overflow: auto; white-space: pre; padding: 10px; border: 1px solid #8886; border-radius: 6px; margin: 0; }
+    .preview summary { cursor: pointer; }
+    .restore-list div { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
 </style>
